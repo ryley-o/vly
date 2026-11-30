@@ -192,7 +192,9 @@ A VLY-1 game is not a Game Boy Color game: the VLY-1 is a 16-bit virtual machine
 
 The sensible route is a new compiler target: turn the VLY source into C (GBDK-2020) or assembly (RGBDS) for the Game Boy, translate the music tables for a Game Boy sound engine, and cap the sprites. There is no such backend in this repository yet. Games that stay inside the overlap (a few sprites, light per-frame work: the puzzle and turn-based games) are the likely candidates.
 
-`vly check --target gbc` measures a game against those limits as it plays (careless play, plus a recorded path if you give one): the Game Boy objects it needs at once, the objects sharing a scanline, tiles on screen, work RAM, how much of the cycle budget the worst frame uses, the sound channels it uses and the ROM size. The speed line is a rule of thumb (a warning above about 30% of the VLY-1 budget), not a measurement; calibrate it against a real port. Passing is a good sign that a port is feasible, not a promise.
+`vly check --target gbc` measures a game against those limits as it plays (careless play, plus a recorded path if you give one): the Game Boy objects it needs at once, the objects sharing a scanline, tiles on screen, work RAM, how much of the cycle budget the worst frame uses, the sound channels it uses and the ROM size. The speed line warns above about 30% of the VLY-1 budget. One real port (ECHO) calibrated it: an optimised Game Boy frame costs 2.5 to 4 times the VLY-1 share, a plain translation 13 times, so 30% is the edge of what fits one Game Boy frame. Passing is a good sign that a port is feasible, not a promise.
+
+A proof-of-concept port exists: ECHO runs on a Game Boy Color ROM (all 92 levels, music, saves), checked in an emulator only. The recipe, every mismatch hit and the measured numbers are in `ref-gameboy.md`.
 
 ## Reference implementation
 
