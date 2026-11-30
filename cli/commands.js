@@ -671,7 +671,7 @@ export const commands = {
   },
 
   check: {
-    help: 'vly check [cart.vlc|source] [--frames N] [--ignore id,id] [--input-file path.input [--save file.sav]] [--save-input trace.input] [--json]\n  Quality gates: plays the game with no input, with START, and with a careless player for N frames (default 7200, two\n  minutes), and reports faults, cycle budget, whether it is alive, sound, sprite use, text covered by sprites and variety.\n  Every WARN is a bug to fix or a decision to explain; any FAIL means it is not finished. Exit code 1 on a FAIL.',
+    help: 'vly check [cart.vlc|source] [--frames N] [--target gbc] [--ignore id,id] [--input-file path.input [--save file.sav]] [--save-input trace.input] [--json]\n  Quality gates: plays the game with no input, with START, and with a careless player for N frames (default 7200, two\n  minutes), and reports faults, cycle budget, whether it is alive, sound, sprite use, text covered by sprites and variety.\n  Every WARN is a bug to fix or a decision to explain; any FAIL means it is not finished. Exit code 1 on a FAIL.\n  --target gbc adds the limits of a Game Boy Color port (40 objects, 10 a scanline, tiles, RAM, speed, sound channels, ROM size): a game that passes them is a good candidate to port; see docs hardware, "Porting to the Game Boy Color".',
     async run(args) {
       if (!args._[0] && fs.existsSync('vly.json')) { try { const cfg = JSON.parse(fs.readFileSync('vly.json', 'utf8')); if (cfg.entry) args._[0] = cfg.entry; } catch { /* fall through to the error below */ } }
       const { rom, built } = await loadCart(args._[0]);
@@ -679,8 +679,9 @@ export const commands = {
       if (!(frames >= 600 && frames <= 18000)) throw new CliError('--frames must be 600 to 18000');
       const script = inputText(args) || null;                              // --input / --input-file: a recorded path (a bot's winning run) to check as well
       const save = args.flags.save ? new Uint8Array(fs.readFileSync(args.flags.save)) : null;
+      if (args.flags.target && args.flags.target !== 'gbc') throw new CliError('--target can only be gbc (a Game Boy Color port check)');
       const project = projectInfo(args._[0]);
-      const r = checkCartridge(rom, { frames, script, save, symbols: built?.symbols, ram: built?.stats?.ram, ignore: args.flags.ignore ? String(args.flags.ignore).split(',') : [], ...project });
+      const r = checkCartridge(rom, { frames, script, save, symbols: built?.symbols, ram: built?.stats?.ram, gbc: args.flags.target === 'gbc', ignore: args.flags.ignore ? String(args.flags.ignore).split(',') : [], ...project });
       if (r.snapshot) {                                     // keep the evidence next to the build: the picture and the exact input
         const dir = path.join(project.dir || process.cwd(), 'build');
         fs.mkdirSync(dir, { recursive: true });

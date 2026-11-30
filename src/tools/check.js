@@ -82,6 +82,63 @@ function spriteStats(mem) {
   return { onScreen, blank };
 }
 
+
+/**
+ * What a Game Boy Color would have to draw for the sprites on this frame. The Game Boy has 40 objects of 8x8 or 8x16
+ * (one size for all of them), at most 10 on a scanline. A VLY-1 sprite of 16x16 or 32x32 is several objects.
+ * Returns the cheaper of the two object modes.
+ */
+export function gbcObjects(mem) {
+  const empty = { objects: 0, lineMax: 0, lineAt: 0, mode: 16 };
+  if (!(mem[C.LCDC] & C.LCDC_OBJ)) return empty;
+  const sprites = [];
+  for (let i = 0; i < C.OAM_COUNT; i++) {
+    const o = C.OAM + i * 8;
+    const x = ((mem[o] | (mem[o + 1] << 8)) << 16) >> 16, y = ((mem[o + 2] | (mem[o + 3] << 8)) << 16) >> 16;
+    const [tw, th] = [[1, 1], [1, 2], [2, 2], [4, 4]][((mem[o + 6] | (mem[o + 7] << 8)) >> 6) & 3];
+    if (x >= 160 || y >= 144 || x <= -tw * 8 || y <= -th * 8) continue;
+    sprites.push({ x, y, tw, h: th * 8 });
+  }
+  let best = null;
+  for (const mode of [8, 16]) {
+    const lines = new Array(144).fill(0);
+    let objects = 0;
+    for (const s of sprites) {
+      for (let c = 0; c < s.tw; c++) {
+        const cx = s.x + c * 8;
+        if (cx >= 160 || cx <= -8) continue;                    // an object off the side is simply not put in the Game Boy's list
+        for (let top = s.y; top < s.y + s.h; top += mode) {
+          if (top >= 144 || top + mode <= 0) continue;
+          objects++;
+          for (let l = Math.max(0, top); l < Math.min(144, top + mode); l++) lines[l]++;
+        }
+      }
+    }
+    let lineMax = 0, lineAt = 0;
+    lines.forEach((n, l) => { if (n > lineMax) { lineMax = n; lineAt = l; } });
+    const r = { objects, lineMax, lineAt, mode };
+    if (!best || r.lineMax < best.lineMax || (r.lineMax === best.lineMax && r.objects < best.objects)) best = r;
+  }
+  return best;
+}
+
+/** Distinct tiles the picture refers to (both maps and the sprites): the Game Boy Color holds 384 per video bank, 768 in two. */
+export function tilesInUse(mem) {
+  const seen = new Set();
+  for (const base of [C.BG_MAP, C.WIN_MAP]) for (let i = 0; i < 1024; i++) seen.add((mem[base + i * 2] | (mem[base + i * 2 + 1] << 8)) & 0x1ff);
+  if (mem[C.LCDC] & C.LCDC_OBJ) {
+    for (let i = 0; i < C.OAM_COUNT; i++) {
+      const o = C.OAM + i * 8;
+      const x = ((mem[o] | (mem[o + 1] << 8)) << 16) >> 16, y = ((mem[o + 2] | (mem[o + 3] << 8)) << 16) >> 16;
+      if (x >= 160 || y >= 144 || x <= -32 || y <= -32) continue;
+      const tile = (mem[o + 4] | (mem[o + 5] << 8)) & 0x1ff;
+      const n = [1, 2, 4, 16][((mem[o + 6] | (mem[o + 7] << 8)) >> 6) & 3];
+      for (let t = 0; t < n; t++) seen.add((tile + t) & 0x1ff);
+    }
+  }
+  return seen.size;
+}
+
 /**
  * @param {Uint8Array} rom
  * @param {{frames?: number, seed?: number}} [o] frames: how long the careless player plays (default 7200 = 2 minutes)
@@ -109,6 +166,7 @@ export function checkCartridge(rom, o = {}) {
   const notes = new Set();
   const clips = new Set(); const edges = new Set();
   let maxSprites = 0, maxBlank = 0, maxOverBudget = 0;
+  const gbc = { objects: 0, lineMax: 0, lineAt: 0, mode: 16, tiles: 0, ch: [false, false, false, false] };   // only read when o.gbc
   const heavyFrames = [];
   let shrill = 0, voiced = 0;
   const listen = (m) => {                                   // tonal channels 0-2: is anything audible, and is it above 1.4 kHz?
@@ -117,13 +175,22 @@ export function checkCartridge(rom, o = {}) {
       const a = C.AUDIO + ch * 4;
       if ((m.mem[a + 3] & 0x80) && m.mem[a + 2] >= 3) { any = true; if (m.read16(a) > 1400) high = true; }
     }
+    if (o.gbc) for (let ch = 0; ch < 4; ch++) { const a = C.AUDIO + ch * 4; if ((m.mem[a + 3] & 0x80) && m.mem[a + 2] >= 3) gbc.ch[ch] = true; }
     if (any) voiced++;
     if (high) shrill++;
+  };
+  const gbcSample = (m, withTiles) => {
+    if (!o.gbc) return;
+    const g = gbcObjects(m.mem);
+    if (g.objects > gbc.objects) { gbc.objects = g.objects; gbc.mode = g.mode; }
+    if (g.lineMax > gbc.lineMax) { gbc.lineMax = g.lineMax; gbc.lineAt = g.lineAt; }
+    if (withTiles) gbc.tiles = Math.max(gbc.tiles, tilesInUse(m.mem));
   };
   const run = runCartridge(rom, {
     frames, input: monkey, audio: true,
     onFrame: (f, m) => {
       listen(m);
+      if (f % 5 === 0) gbcSample(m, f % 15 === 0);
       if (f % 15 !== 0) return;
       hashes.add(toHex(m.frameHash()));
       const st = screenText(m.mem, { sprites: true });
@@ -143,6 +210,7 @@ export function checkCartridge(rom, o = {}) {
       frames: inputLength(o.script), input: o.script, audio: true, save: o.save || null,
       onFrame: (f, m) => {
         listen(m);
+        if (f % 5 === 0) gbcSample(m, f % 15 === 0);
         if (f % 15 !== 0) return;
         const st = screenText(m.mem, { sprites: true });
         screens.add(st.text);
@@ -212,6 +280,32 @@ export function checkCartridge(rom, o = {}) {
   if (maxSprites >= 56) add('sprites', 'warn', `up to ${maxSprites} of 64 sprites are on screen at once`, 'Near the hardware limit; use fewer, larger sprites or background tiles for scenery.');
   else add('sprites', 'pass', `at most ${maxSprites} of 64 sprites are on screen`);
   if (maxBlank > 0) add('blank_sprites', 'warn', `${maxBlank} sprite(s) on screen use a blank tile (they draw nothing)`, 'A sprite with an empty tile is usually a wrong tile index or art that was never loaded (load_tiles) at that position.');
+
+  // Game Boy Color target (opt in with --target gbc): what a port would run into. The cartridge itself still runs only on VLY-1.
+  if (o.gbc) {
+    add('gbc', 'info', 'Game Boy Color target: checking the limits a port to a Game Boy Color cartridge has to meet (docs: hardware, "Porting to the Game Boy Color"). These are measured on the VLY-1 run; the port itself is a rewrite of the game code, not a conversion of the cartridge');
+    const shape = gbc.mode === 16 ? '8x16 objects' : '8x8 objects';
+    if (gbc.objects > 40) add('gbc_sprites', 'fail', `up to ${gbc.objects} Game Boy objects are needed at once (${shape}; a 16x16 sprite is 2 objects, a 32x32 sprite is 8); the Game Boy has 40`, 'Use fewer sprites, build big things from background tiles, or hide what is not needed (a 32x32 sprite costs 8 objects: a boss made of background tiles costs none).');
+    else if (gbc.objects > 32) add('gbc_sprites', 'warn', `up to ${gbc.objects} of the Game Boy's 40 objects are needed at once (${shape})`, 'Close to the limit; leave room for effects and a second player.');
+    else add('gbc_sprites', 'pass', `at most ${gbc.objects} of the Game Boy's 40 objects are needed at once (${shape})`);
+    if (gbc.lineMax > 10) add('gbc_scanline', 'warn', `up to ${gbc.lineMax} objects share one scanline (near y=${gbc.lineAt}); the Game Boy draws at most 10 and drops the rest`, 'Spread things out vertically, make wide sprites narrower, or rotate which sprites are drawn each frame (flicker is the classic answer).');
+    else add('gbc_scanline', 'pass', `at most ${gbc.lineMax} objects share a scanline (the Game Boy draws 10)`);
+    add('gbc_tiles', gbc.tiles > 384 ? 'info' : 'pass', gbc.tiles > 384 ? `${gbc.tiles} distinct tiles are on screen at once: more than one video bank (384) holds, so a port needs both banks and a bank bit on each cell (768 in all)` : `${gbc.tiles} distinct tiles are on screen at once (one Game Boy video bank holds 384)`);
+    const wb = o.ram ? Math.max(0, ...Object.values(o.ram).map((r) => (r.addr || 0) + (r.bytes || 0))) - C.WRAM : null;
+    if (wb == null || !isFinite(wb)) add('gbc_ram', 'info', 'work RAM use was not measured (check the source or project, not a bare cartridge); the Game Boy Color has 8 KB without bank switching and 32 KB with it');
+    else if (wb > 8192) add('gbc_ram', 'warn', `variables use ${wb} bytes of work RAM: more than the 8 KB a Game Boy Color reaches without switching RAM banks (32 KB in all, plus the stack)`, 'Fine if the port switches banks, but it complicates the code; shrink big arrays or keep level data in ROM.');
+    else add('gbc_ram', 'pass', `variables use ${wb} bytes of work RAM (a Game Boy Color reaches 8 KB without bank switching)`);
+    const budgetShare = Math.round(100 * worst / C.CYCLES_PER_FRAME);
+    if (worst > 36000) add('gbc_budget', 'warn', `the worst frame uses ${worst} of ${C.CYCLES_PER_FRAME} VLY-1 cycles (${budgetShare}%); a Game Boy has about 70,000 clock cycles a frame, and one VLY-1 16-bit operation takes several of its instructions`, 'Unmeasured rule of thumb: above about 30% of the VLY-1 budget the port is likely to need hand-written inner loops. Profile with `vly run --worst 5`, then do less per frame (update only what changed, compute things once).');
+    else add('gbc_budget', 'pass', `the worst frame uses ${worst} of ${C.CYCLES_PER_FRAME} VLY-1 cycles (${budgetShare}%): comfortable for a Game Boy port (rule of thumb, not measured)`);
+    const notes = [];
+    if (gbc.ch[2]) notes.push('the triangle channel becomes the Game Boy wave channel (a 32-step triangle works, but it has only four volume levels: off, 25%, 50%, 100%)');
+    if (gbc.ch[3]) notes.push('the noise channel becomes the Game Boy LFSR noise (the sound differs: choose drum hits by ear)');
+    notes.push('the two pulse channels map directly (the Game Boy offers duty 12.5, 25, 50 and 75%)');
+    add('gbc_audio', 'info', notes.join('; '));
+    const kb = Math.ceil(rom.length / 1024);
+    add('gbc_rom', 'info', `the cartridge is ${kb} KB: ${rom.length <= 32768 ? 'fits an unbanked 32 KB Game Boy ROM' : 'a Game Boy cart needs a banked memory controller (MBC5 holds up to 8 MB)'}; the 1 KB save fits its save RAM`);
+  }
 
   // text covered
   if (notes.size) add('overlap', 'warn', `sprites cover text: ${[...notes].join('; ')}`, 'Keep gameplay out of the HUD zone; put the HUD in the window layer; move the sprite or the text.');

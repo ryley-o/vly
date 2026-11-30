@@ -174,6 +174,26 @@ cartridges, costs and prototype steps) is in hardware-plan.md; where the two dif
 The display runs at the panel's minimum write cycle (66 ns, `LCD_WRITE_NS`): 320 x 288 x 2 bytes x 60 Hz needs a cycle
 of 90 ns or less. If a module cannot keep up, raise `LCD_WRITE_NS` and the picture drops to 30 Hz or the borders shrink.
 
+## Porting to the Game Boy Color
+
+A VLY-1 game is not a Game Boy Color game: the VLY-1 is a 16-bit virtual machine with its own cartridge format, so a port is a rewrite of the game's code (the art and the level data carry over). The display was designed after the Game Boy Color, and most of it fits inside it; a few things go past it. Nothing here has been built or measured on a real Game Boy: the numbers are the published specification of each machine.
+
+| | VLY-1 | Game Boy Color | Port |
+|---|---|---|---|
+| Screen | 160x144 | 160x144 | same |
+| Tiles | 8x8, 2 bits per pixel, 512 | 8x8, 2 bits per pixel, 384 per video bank, 768 in two | fits |
+| Palettes | 8 background + 8 sprite, 4 colours, RGB444 | 8 + 8, 4 colours, RGB555 | fits (VLY-1 colours convert exactly) |
+| Layers | scrolling 32x32 background, window | same | fits |
+| Sprites | 64; 8x8, 8x16, 16x16, 32x32; no per-line limit | 40 objects, 8x8 or 8x16 (one size for all); 10 per scanline | **goes past**: a 16x16 sprite is 2 objects, a 32x32 sprite is 8 |
+| Work RAM | about 19 KB | 8 KB, or 32 KB with bank switching | check |
+| Speed | 120,000 VM cycles a frame | about 70,000 clock cycles a frame, a different instruction set | **different** |
+| Audio | 2 pulse, 1 triangle, 1 noise | 2 pulse, 1 programmable wave, 1 noise | translate by hand (the triangle becomes a wave table with four volume levels) |
+| ROM and save | 1 MB, 16 KB + 8 KB window; 1 KB save | 16 KB + 16 KB banks (MBC5 up to 8 MB); battery RAM | repackage |
+
+The sensible route is a new compiler target: turn the VLY source into C (GBDK-2020) or assembly (RGBDS) for the Game Boy, translate the music tables for a Game Boy sound engine, and cap the sprites. There is no such backend in this repository yet. Games that stay inside the overlap (a few sprites, light per-frame work: the puzzle and turn-based games) are the likely candidates.
+
+`vly check --target gbc` measures a game against those limits as it plays (careless play, plus a recorded path if you give one): the Game Boy objects it needs at once, the objects sharing a scanline, tiles on screen, work RAM, how much of the cycle budget the worst frame uses, the sound channels it uses and the ROM size. The speed line is a rule of thumb (a warning above about 30% of the VLY-1 budget), not a measurement; calibrate it against a real port. Passing is a good sign that a port is feasible, not a promise.
+
 ## Reference implementation
 
 `c/` holds a portable C99 implementation (`vly.c`, no dynamic allocation). It passes every case in `conformance/`
