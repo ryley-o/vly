@@ -22,6 +22,7 @@ import { contrast, parseColor, simulateColor, simulateImage, highlightReport, hi
 import { compare as compareProject, verdict, loadIndex as loadOriginalityIndex, readProjectFiles } from '../src/tools/originality.js';
 import { parseTilesText, tilesFromRGBA, tilesToRGBA, pngToTilesText } from '../src/tools/tiles.js';
 import { runSpecFile, findSpecFiles } from '../src/tools/testrunner.js';
+import { runGbcSpecFile, specTarget, hasGbcSection } from '../src/tools/gbctest.js';
 import { disassemble } from '../src/asm/disasm.js';
 import { OPS } from '../src/core/isa.js';
 import { validateCartridge, Machine } from '../src/core/machine.js';
@@ -647,26 +648,37 @@ export const commands = {
   },
 
   test: {
-    help: 'vly test [paths...] [--update] [--accept]\n  Run test specs: vly.json "tests" and *.test.json files. --update records "auto" hashes. --accept also takes the new picture/state hash of\n  tests whose hash changed (after a change you made on purpose and looked at); a test that fails for any other reason is never accepted.',
+    help: 'vly test [paths...] [--update] [--accept] [--target gbc [--rom game.gbc --map game.map] [--python python3] [--screenshot-dir dir]]\n  Run test specs: vly.json "tests" and *.test.json files. --update records "auto" hashes. --accept also takes the new picture/state hash of\n  tests whose hash changed (after a change you made on purpose and looked at); a test that fails for any other reason is never accepted.\n  --target gbc runs the same tests (recorded inputs, expect.words / expect.bytes read through a symbol map) on a Game Boy Color ROM in the PyBoy emulator\n  (needs Python 3 and `pip install pyboy`); the ROM and map come from a "gbc" section of the spec or --rom / --map. See docs cli, "Game Boy Color tests".',
     async run(args) {
       const targets = args._.length ? args._ : ['.'];
       const files = findSpecFiles(targets);
       if (!files.length) throw new CliError('no test specs found (vly.json with "tests", or *.test.json files)');
-      let pass = 0, fail = 0;
+      if (args.flags.target && args.flags.target !== 'gbc') throw new CliError('--target can only be gbc (run the tests on a Game Boy Color ROM in an emulator)');
+      const gbc = args.flags.target === 'gbc';
+      let pass = 0, fail = 0, skip = 0;
       const out = [];
       const all = [];
       for (const f of files) {
-        const r = await runSpecFile(f, { update: !!args.flags.update || !!args.flags.accept, accept: !!args.flags.accept });
+        let r;
+        if (gbc) {
+          if (!args.flags.rom && !hasGbcSection(f)) { out.push(`SKIP  ${f} (no "gbc" section: add "gbc": { "rom": ..., "map": ... } or pass --rom and --map)`); skip++; continue; }
+          try { r = await runGbcSpecFile(f, { flags: args.flags }); } catch (e) { throw new CliError(e.message); }
+        } else {
+          if (specTarget(f) === 'gbc') { out.push(`SKIP  ${f} (a Game Boy Color spec: run it with --target gbc)`); skip++; continue; }
+          r = await runSpecFile(f, { update: !!args.flags.update || !!args.flags.accept, accept: !!args.flags.accept });
+        }
         all.push(r);
         for (const t of r.results) {
+          if (t.skipped) { skip++; out.push(`SKIP  ${f} :: ${t.name}`); if (t.note) out.push(`      ${t.note}`); continue; }
           if (t.ok) pass++; else fail++;
           out.push(`${t.ok ? 'PASS' : 'FAIL'}  ${f} :: ${t.name}`);
           for (const m of t.failures) out.push(`      ${m}`);
           if (t.note) out.push(`      ${t.note}`);
         }
       }
-      out.push(`\n${pass} passed, ${fail} failed`);
-      return { text: out.join('\n'), data: { pass, fail, files: all }, ok: fail === 0, exitCode: fail ? 2 : 0 };
+      if (gbc && !pass && !fail) throw new CliError(`${out.join('\n')}\nno Game Boy Color tests ran: a spec needs a "gbc" section (rom and map) and tests with expect.words or expect.bytes (see docs cli, "Game Boy Color tests")`);
+      out.push(`\n${pass} passed, ${fail} failed${skip ? `, ${skip} skipped` : ''}${gbc ? ' (on the Game Boy Color ROM)' : ''}`);
+      return { text: out.join('\n'), data: { pass, fail, skipped: skip, files: all }, ok: fail === 0, exitCode: fail ? 2 : 0 };
     },
   },
 

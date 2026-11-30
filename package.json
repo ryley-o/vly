@@ -28,6 +28,8 @@
     "conformance",
     "c",
     "hardware",
+    "tools",
+    "runtime",
     "SPEC.md",
     "AGENTS.md",
     "llms.txt",

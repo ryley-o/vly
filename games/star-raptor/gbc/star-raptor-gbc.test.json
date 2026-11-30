@@ -1,0 +1,254 @@
+{
+ "target": "gbc",
+ "gbc": {
+  "rom": "build/star-raptor.gbc",
+  "map": "build/star-raptor.map",
+  "clock": true,
+  "boot": 260
+ },
+ "tests": [
+  {
+   "name": "title screen",
+   "frames": 30,
+   "set": {
+    "tick": 0,
+    "fading": 2,
+    "fade_lvl": 4,
+    "fade_tgt": 0,
+    "fade_t": 0
+   },
+   "expect": {
+    "words": {
+     "state": 0
+    }
+   }
+  },
+  {
+   "name": "title shows the saved best score and stages cleared",
+   "frames": 30,
+   "set": {
+    "tick": 0,
+    "fading": 2,
+    "fade_lvl": 4,
+    "fade_tgt": 0,
+    "fade_t": 0,
+    "hi": 25960,
+    "cleared": 3
+   },
+   "expect": {
+    "words": {
+     "state": 0,
+     "hi": 25960,
+     "cleared": 3
+    }
+   }
+  },
+  {
+   "name": "START shows the stage 1 card (3 lives, 3 bombs)",
+   "frames": 110,
+   "set": {
+    "tick": 0,
+    "fading": 2,
+    "fade_lvl": 4,
+    "fade_tgt": 0,
+    "fade_t": 0
+   },
+   "expect": {
+    "words": {
+     "state": 1,
+     "stage": 0,
+     "lives": 3,
+     "bombs": 3
+    }
+   },
+   "input": "START@20"
+  },
+  {
+   "name": "stage 1 starts (shot 1: scrolling space, HUD)",
+   "frames": 300,
+   "set": {
+    "tick": 0,
+    "fading": 2,
+    "fade_lvl": 4,
+    "fade_tgt": 0,
+    "fade_t": 0
+   },
+   "expect": {
+    "words": {
+     "state": 2,
+     "stage": 0,
+     "lives": 3
+    }
+   },
+   "input": "START@20,START@120"
+  },
+  {
+   "name": "holding A fires and scores on rocks",
+   "frames": 700,
+   "set": {
+    "tick": 0,
+    "fading": 2,
+    "fade_lvl": 4,
+    "fade_tgt": 0,
+    "fade_t": 0
+   },
+   "expect": {
+    "words": {
+     "state": 2
+    }
+   },
+   "input": "START@20,START@120,A@130-700,LEFT@300-330,RIGHT@400-450"
+  },
+  {
+   "name": "START pauses",
+   "frames": 320,
+   "set": {
+    "tick": 0,
+    "fading": 2,
+    "fade_lvl": 4,
+    "fade_tgt": 0,
+    "fade_t": 0
+   },
+   "expect": {
+    "words": {
+     "state": 3
+    }
+   },
+   "input": "START@20,START@120,A@130-300,START@300"
+  },
+  {
+   "name": "START again resumes",
+   "frames": 340,
+   "set": {
+    "tick": 0,
+    "fading": 2,
+    "fade_lvl": 4,
+    "fade_tgt": 0,
+    "fade_t": 0
+   },
+   "expect": {
+    "words": {
+     "state": 2
+    }
+   },
+   "input": "START@20,START@120,A@130-300,START@300,START@320"
+  },
+  {
+   "name": "B drops a bomb (3 -> 2)",
+   "frames": 330,
+   "set": {
+    "tick": 0,
+    "fading": 2,
+    "fade_lvl": 4,
+    "fade_tgt": 0,
+    "fade_t": 0
+   },
+   "expect": {
+    "words": {
+     "state": 2,
+     "bombs": 2
+    }
+   },
+   "input": "START@20,START@120,A@130-330,B@320"
+  },
+  {
+   "name": "SELECT on the title picks stage 3 once it is unlocked",
+   "frames": 60,
+   "set": {
+    "tick": 0,
+    "fading": 2,
+    "fade_lvl": 4,
+    "fade_tgt": 0,
+    "fade_t": 0,
+    "hi": 25960,
+    "cleared": 3
+   },
+   "expect": {
+    "words": {
+     "state": 0,
+     "start_sel": 2
+    }
+   },
+   "input": "SELECT@20,SELECT@40"
+  },
+  {
+   "name": "a bot plays stage 1 to 3 from the title and wins (full run, about 4.4 minutes)",
+   "frames": 15870,
+   "set": {
+    "tick": 0,
+    "fading": 2,
+    "fade_lvl": 4,
+    "fade_tgt": 0,
+    "fade_t": 0
+   },
+   "expect": {
+    "words": {
+     "state": 7,
+     "stage": 2,
+     "loopn": 0,
+     "cleared": 3
+    }
+   },
+   "inputFile": "../tests/full.input"
+  },
+  {
+   "name": "bot clears stage 2 and reaches the stage 3 card",
+   "frames": 5350,
+   "set": {
+    "tick": 0,
+    "fading": 2,
+    "fade_lvl": 4,
+    "fade_tgt": 0,
+    "fade_t": 0,
+    "hi": 25960,
+    "cleared": 3
+   },
+   "expect": {
+    "words": {
+     "state": 1,
+     "stage": 2
+    }
+   },
+   "inputFile": "../tests/stage2.input"
+  },
+  {
+   "name": "bot clears stage 3 and the ending screen shows",
+   "frames": 5800,
+   "set": {
+    "tick": 0,
+    "fading": 2,
+    "fade_lvl": 4,
+    "fade_tgt": 0,
+    "fade_t": 0,
+    "hi": 25960,
+    "cleared": 3
+   },
+   "expect": {
+    "words": {
+     "state": 7
+    }
+   },
+   "inputFile": "../tests/stage3.input"
+  },
+  {
+   "name": "doing nothing on stage 3 ends in GAME OVER",
+   "frames": 6000,
+   "set": {
+    "tick": 0,
+    "fading": 2,
+    "fade_lvl": 4,
+    "fade_tgt": 0,
+    "fade_t": 0,
+    "hi": 25960,
+    "cleared": 3
+   },
+   "expect": {
+    "words": {
+     "state": 5,
+     "lives": 0
+    }
+   },
+   "input": "SELECT@20,SELECT@40,START@70,START@160"
+  }
+ ]
+}

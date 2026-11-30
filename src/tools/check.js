@@ -139,6 +139,168 @@ export function tilesInUse(mem) {
   return seen.size;
 }
 
+
+/**
+ * Shape rules a Game Boy Color port has to meet (8x16 object mode, the mode a game with 16x16 sprites must use):
+ *  - `odd`: sprites taller than 8 pixels (8x16, 16x16, 32x32) whose first tile number is odd (an 8x16 object ignores bit 0 of its tile: art must start on an even tile);
+ *  - `singles`: 8x8 sprites on screen (each is drawn as an 8x16 object: a blank partner tile is needed and it counts 16 lines against the 10-objects-a-line limit);
+ *  - `line16Max` / `line16At`: the most objects sharing a scanline in 8x16 mode (an 8x8 sprite counts 16 lines, a 16x16 sprite is 2 objects, a 32x32 sprite 8).
+ */
+export function gbcShapes(mem) {
+  const r = { odd: 0, singles: 0, line16Max: 0, line16At: 0, objects16: 0 };
+  if (!(mem[C.LCDC] & C.LCDC_OBJ)) return r;
+  const lines = new Array(144).fill(0);
+  for (let i = 0; i < C.OAM_COUNT; i++) {
+    const o = C.OAM + i * 8;
+    const x = ((mem[o] | (mem[o + 1] << 8)) << 16) >> 16, y = ((mem[o + 2] | (mem[o + 3] << 8)) << 16) >> 16;
+    const size = ((mem[o + 6] | (mem[o + 7] << 8)) >> 6) & 3;
+    const [tw, th] = [[1, 1], [1, 2], [2, 2], [4, 4]][size];
+    if (x >= 160 || y >= 144 || x <= -tw * 8 || y <= -th * 8) continue;
+    const tile = (mem[o + 4] | (mem[o + 5] << 8)) & 0x1ff;
+    if (size === 0) r.singles++; else if (tile & 1) r.odd++;
+    for (let c = 0; c < tw; c++) {
+      const cx = x + c * 8;
+      if (cx >= 160 || cx <= -8) continue;
+      const rows = size === 0 ? 1 : th / 2;
+      for (let k = 0; k < rows; k++) {
+        const top = y + k * 16;
+        if (top >= 144 || top + 16 <= 0) continue;
+        r.objects16++;
+        for (let l = Math.max(0, top); l < Math.min(144, top + 16); l++) lines[l]++;
+      }
+    }
+  }
+  lines.forEach((n, l) => { if (n > r.line16Max) { r.line16Max = n; r.line16At = l; } });
+  return r;
+}
+
+/** Tiles by who uses them: background and window cells, sprites; and how many tile slots hold any art at all (what the cartridge loaded). */
+export function gbcTileUse(mem) {
+  const bg = new Set(), obj = new Set();
+  for (const base of [C.BG_MAP, C.WIN_MAP]) for (let i = 0; i < 1024; i++) bg.add((mem[base + i * 2] | (mem[base + i * 2 + 1] << 8)) & 0x1ff);
+  if (mem[C.LCDC] & C.LCDC_OBJ) {
+    for (let i = 0; i < C.OAM_COUNT; i++) {
+      const o = C.OAM + i * 8;
+      const x = ((mem[o] | (mem[o + 1] << 8)) << 16) >> 16, y = ((mem[o + 2] | (mem[o + 3] << 8)) << 16) >> 16;
+      if (x >= 160 || y >= 144 || x <= -32 || y <= -32) continue;
+      const tile = (mem[o + 4] | (mem[o + 5] << 8)) & 0x1ff;
+      const n = [1, 2, 4, 16][((mem[o + 6] | (mem[o + 7] << 8)) >> 6) & 3];
+      for (let t = 0; t < n; t++) obj.add((tile + t) & 0x1ff);
+    }
+  }
+  let loaded = 0;
+  for (let t = 0; t < 512; t++) { for (let k = 0; k < 16; k++) if (mem[C.TILE_RAM + t * 16 + k]) { loaded++; break; } }
+  return { bgHigh: [...bg].filter((t) => t >= 256).length, objHigh: [...obj].filter((t) => t >= 256).length, loaded };
+}
+
+/**
+ * A per-frame collector for the Game Boy checks: call the function it returns after every frame of one scenario.
+ * Measures what changes between frames: map cells (the Game Boy can write about 40 cells and 16-24 palette entries in a VBlank with the screen on), palette entries,
+ * tile bytes, the cycles of each frame by the value of the game's `state` variable (stateAddr, when the game has one), the audio registers (volume-only changes of a
+ * pulse note cannot be made on the Game Boy without restarting it) and the window.
+ */
+export function gbcCollector(stateAddr) {
+  const t = { frames: 0, cells: [], pal: [], tileChanges: [], sprMoved: [], byState: new Map(), vol: [0, 0, 0, 0], volLevels: [new Set(), new Set(), new Set(), new Set()], noise: { min: Infinity, max: 0 }, window: { frames: 0, wx: new Set(), wy: new Set() } };
+  const forScenario = () => {
+    let prevMaps = null, prevPal = null, prevTiles = null, prevAudio = null, prevOam = null;
+    return (m) => {
+      const mem = m.mem;
+      t.frames++;
+      const st = stateAddr == null ? 0 : (m.read16(stateAddr) << 16) >> 16;
+      let arr = t.byState.get(st); if (!arr) t.byState.set(st, arr = []);
+      arr.push(m.lastCycles);
+      const maps = mem.slice(C.BG_MAP, C.BG_MAP + 4096);                       // BG_MAP (2 KB) and WIN_MAP (2 KB) are contiguous
+      const pal = mem.slice(C.BG_PAL, C.BG_PAL + 128);
+      const tiles = mem.slice(C.TILE_RAM, C.TILE_RAM + 8192);
+      if (prevMaps) {
+        let cells = 0; for (let i = 0; i < 4096; i += 2) if (maps[i] !== prevMaps[i] || maps[i + 1] !== prevMaps[i + 1]) cells++;
+        t.cells.push(cells);
+        let entries = 0; for (let i = 0; i < 128; i += 2) if (pal[i] !== prevPal[i] || pal[i + 1] !== prevPal[i + 1]) entries++;
+        t.pal.push(entries);
+        let tc = 0; for (let i = 0; i < 8192; i += 16) { for (let k = 0; k < 16; k++) if (tiles[i + k] !== prevTiles[i + k]) { tc++; break; } }
+        t.tileChanges.push(tc);
+      }
+      // sprites that moved or changed look this frame (each is a sprite() call that does work on the Game Boy: 2,500-3,500 cycles through the runtime)
+      const oam = mem.slice(C.OAM, C.OAM + C.OAM_COUNT * 8);
+      if (prevOam && (mem[C.LCDC] & C.LCDC_OBJ)) {
+        let moved = 0;
+        for (let i = 0; i < C.OAM_COUNT; i++) {
+          const o = i * 8; let same = true;
+          for (let k = 0; k < 8; k++) if (oam[o + k] !== prevOam[o + k]) { same = false; break; }
+          if (same) continue;
+          const x = ((oam[o] | (oam[o + 1] << 8)) << 16) >> 16, y = ((oam[o + 2] | (oam[o + 3] << 8)) << 16) >> 16;
+          const px = ((prevOam[o] | (prevOam[o + 1] << 8)) << 16) >> 16, py = ((prevOam[o + 2] | (prevOam[o + 3] << 8)) << 16) >> 16;
+          const on = (a, b) => a < 160 && b < 144 && a > -32 && b > -32;                       // changes wholly off screen cost nothing
+          if (on(x, y) || on(px, py)) moved++;
+        }
+        t.sprMoved.push(moved);
+      }
+      prevOam = oam;
+      prevMaps = maps; prevPal = pal; prevTiles = tiles;
+      // audio: per channel hz (2 bytes), volume, control; a volume-only change of an active pulse note is something the Game Boy cannot do without restarting the note
+      const audio = []; for (let ch = 0; ch < 4; ch++) { const a = C.AUDIO + ch * 4; audio.push({ hz: mem[a] | (mem[a + 1] << 8), vol: mem[a + 2] & 15, on: (mem[a + 3] & 0x80) !== 0 }); }
+      for (let ch = 0; ch < 4; ch++) {
+        const a = audio[ch];
+        if (a.on && a.vol > 0) {
+          t.volLevels[ch].add(a.vol);
+          if (ch === 3) { t.noise.min = Math.min(t.noise.min, a.hz); t.noise.max = Math.max(t.noise.max, a.hz); }
+        }
+        const p = prevAudio && prevAudio[ch];
+        if (p && ch < 2 && a.on && p.on && a.vol > 0 && p.vol > 0 && a.vol !== p.vol && Math.abs(a.hz - p.hz) <= Math.max(2, p.hz * 0.02)) t.vol[ch]++;
+      }
+      prevAudio = audio;
+      if (mem[C.LCDC] & C.LCDC_WIN) { t.window.frames++; t.window.wx.add(mem[C.WX]); t.window.wy.add(mem[C.WY]); }
+    };
+  };
+  return { t, forScenario };
+}
+
+const pct = (a, f) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(b.length * f))] : 0; };
+/** The per-frame Game Boy checks (what ECHO and STAR RAPTOR showed a plain budget number hides): see docs ref-gameboy. */
+function gbcFrameChecks(add, t, gbc, o) {
+  const BUDGET = C.CYCLES_PER_FRAME;
+  // 1. frame cost by what the game is doing
+  const rows = [...t.byState.entries()].map(([st, a]) => ({ st, n: a.length, p50: pct(a, 0.5), p95: pct(a, 0.95), max: Math.max(...a), over15: a.filter((x) => x > 0.15 * BUDGET).length, over30: a.filter((x) => x > 0.3 * BUDGET).length })).sort((a, b) => b.n - a.n);
+  const named = o.ram && o.ram.state;
+  const line = (r) => `${named ? `state ${r.st}` : 'all frames'}: ${r.n} frames, p50 ${r.p50}, p95 ${r.p95}, worst ${r.max} cycles; over 15% of the budget ${r.over15}x, over 30% ${r.over30}x`;
+  const heavy = rows.filter((r) => r.n >= 60 && r.p95 > 0.3 * BUDGET);
+  const heavyFew = rows.filter((r) => r.n < 60 && r.over30 > 0);
+  if (heavy.length) add('gbc_frame_cost', 'warn', `${heavy.length === 1 ? 'a' : heavy.length} ${named ? 'state' : 'frame mix'} costs more than 30% of the VLY-1 budget on 1 frame in 20 or more: ${heavy.map(line).join('; ')}`, 'The ratio of a Game Boy frame to the VLY-1 share is not constant: 3 times for ECHO (little work a frame), and about 20 times for the shooter STAR RAPTOR (a median VLY-1 frame of 9.6% of the budget took 2 Game Boy frames: many moving sprites, array code). 30% here is more than one Game Boy frame either way. Do less per frame in that state (update only what changed, compute once, fewer sprites moving each frame), or plan to spread it; see also gbc_sprite_updates.');
+  else add('gbc_frame_cost', 'pass', `frame cost by ${named ? 'state' : 'the whole run'}: ${rows.slice(0, 4).map(line).join('; ')}${heavyFew.length ? ` (short states over 30%: ${heavyFew.map((r) => `state ${r.st} x${r.over30}`).join(', ')}: screen changes can be drawn with the screen off)` : ''}`);
+  // 2. VRAM writes per frame: cells, palette entries, tiles
+  const c40 = t.cells.filter((x) => x > 40).length, c200 = t.cells.filter((x) => x > 200).length, cmax = Math.max(0, ...t.cells);
+  if (c40 > 0.01 * t.cells.length && c40 >= 5) add('gbc_cells', 'warn', `${c40} frames (${Math.round(100 * c40 / t.cells.length)}%) changed more than 40 map cells (the most: ${cmax}; ${c200} frames over 200): the Game Boy writes about 40 cells in a VBlank with the screen on and the rest wait or need the screen off`, 'Draw big changes with the screen off (a screen change is invisible under a fade), spread a redraw over several frames, or change only the cells that differ. clear_bg() and redrawing a whole HUD every frame are the usual causes.');
+  else add('gbc_cells', 'pass', `at most ${cmax} map cells changed in a frame; ${c40} frames changed more than 40 (the Game Boy writes about 40 a VBlank with the screen on)`);
+  const p24 = t.pal.filter((x) => x > 24).length, pAny = t.pal.filter((x) => x > 0).length, pmax = Math.max(0, ...t.pal);
+  if (p24 > 0) add('gbc_palette', 'warn', `${p24} frames changed more than 24 palette entries (the most: ${pmax}); ${pAny} frames changed any palette: colour RAM can only be written in VBlank, about 16-24 entries a frame`, 'A fade or palette swap of all 64 entries needs 3-4 VBlanks (the port keeps shadow palettes and copies one half a frame, as ECHO and STAR RAPTOR do), or the screen off. Flashes of one or two palettes are fine.');
+  else add('gbc_palette', 'pass', `palette changes: ${pAny} frames changed any entry, at most ${pmax} entries in a frame (VBlank holds about 16-24 writes)`);
+  const tmax = Math.max(0, ...t.tileChanges), tany = t.tileChanges.filter((x) => x > 0).length;
+  if (tany) add('gbc_tile_writes', tmax > 8 ? 'warn' : 'info', `tile art changed in ${tany} frames (up to ${tmax} tiles at once): the Game Boy copies 16 bytes a tile into VRAM only in VBlank or with the screen off, about 4-8 tiles a frame`, 'Animate by choosing different tiles, not by rewriting tile RAM every frame (a loop of load_tiles costs a port its frame).');
+  // sprite updates per frame: each sprite that moves or changes is a sprite() call on the Game Boy (a runtime call of 2,500-3,500 cycles, 4-5% of a frame; STAR RAPTOR: 22 a frame = 2.2 frames)
+  if (t.sprMoved.length) {
+    const sm = pct(t.sprMoved, 0.5), sp95 = pct(t.sprMoved, 0.95), smax = Math.max(...t.sprMoved), est = Math.round(100 * sp95 * 3000 / 70224);
+    if (sp95 >= 10) add('gbc_sprite_updates', 'warn', `${sp95} sprites move or change in 1 frame in 20 (typical ${sm}, most ${smax}): through a runtime sprite() call that is about ${est}% of a Game Boy frame on its own`, 'Measured: a call costs 1,100 cycles when nothing changed and 2,500-3,500 when a 16x16 sprite moved. A port should write the objects directly (a fixed slot per sprite site, about 300 cycles), keep still things still, and draw big or slow things as background tiles; fewer, larger moving sprites.');
+    else add('gbc_sprite_updates', 'pass', `${sp95} sprites move or change in 1 frame in 20 (typical ${sm}, most ${smax}): about ${est}% of a Game Boy frame through a runtime sprite() call`);
+  }
+  // 4. sprite shape rules
+  if (gbc.odd > 0) add('gbc_sprite_shape', 'warn', `${gbc.odd} sprite(s) taller than 8 pixels start on an odd tile number: a Game Boy 8x16 object ignores bit 0 of its tile, so the art must start on an even tile`, 'Re-order the art so every 8x16, 16x16 and 32x32 sprite starts on an even tile (tile 100, not 101): the port converts multi-tile sprites to column order and aligns them; hand-placed `load_tiles(art, 101, n)` gets it wrong.');
+  else add('gbc_sprite_shape', 'pass', 'every sprite taller than 8 pixels starts on an even tile (a Game Boy 8x16 object needs that)');
+  if (gbc.singles > 0) add('gbc_singles', 'info', `up to ${gbc.singles} sprites are 8x8: in 8x16 mode (which 16x16 sprites need) each is an 8x16 object with a blank partner tile and counts 16 lines against the 10-a-line limit`);
+  if (gbc.line16Max > 10) add('gbc_scanline_16', 'warn', `in 8x16 mode (the mode a port with 16x16 sprites must use) up to ${gbc.line16Max} objects share a scanline (near y=${gbc.line16At}); more than 10 are dropped${gbc.lineMax <= 10 ? ' (8x8 mode alone would manage, but then a 16x16 sprite is 4 objects)' : ''}`, 'Count 8x8 sprites as 16 lines tall. Spread them, give the busy rows to background tiles, or let the port flicker (rotate which objects are drawn); STAR RAPTOR needed that in about 1% of frames.');
+  else add('gbc_scanline_16', 'pass', `in 8x16 mode at most ${gbc.line16Max} objects share a scanline (8x8 sprites counted as 16 lines tall)`);
+  // 5. tile budget
+  if (gbc.loaded > 0) add('gbc_tile_budget', gbc.loaded > 384 ? 'info' : 'pass', `${gbc.loaded} tile slots hold art after loading (one Game Boy video bank holds 384, two 768); ${gbc.objHigh} tiles used by sprites and ${gbc.bgHigh} by the background are numbered 256 or more (they need the second video bank: a bank bit on every cell and object)`);
+  // 6. audio
+  const ramp = t.vol[0] + t.vol[1];
+  if (ramp >= 6) add('gbc_audio_volume', 'warn', `pulse notes change volume while they sound in ${ramp} frames (channel 0: ${t.vol[0]}, channel 1: ${t.vol[1]}): a Game Boy pulse channel cannot change its volume without restarting the note`, 'Use a hardware envelope (start volume and a decay step) for plucks and decays; a note that must fade by hand restarts every step and clicks. tone() each frame with a falling volume is the usual cause.');
+  else add('gbc_audio_volume', 'pass', `pulse notes did not change volume while sounding (${ramp} frames): they map to the Game Boy channels`);
+  const lv = t.volLevels[2].size;
+  if (lv > 4) add('gbc_audio_triangle', 'warn', `the triangle channel uses ${lv} different volumes (${[...t.volLevels[2]].sort((a, b) => a - b).join(',')}): the Game Boy wave channel has 4 levels (off, 25%, 50%, 100%)`, 'Use at most three audible levels on the triangle voice; the port rounds the rest.');
+  if (t.noise.max > 0) add('gbc_audio_noise', 'info', `noise ranges from ${t.noise.min} to ${t.noise.max} Hz: the Game Boy noise pitch moves in octave steps (about 1 Hz to 1 MHz of LFSR clock)`);
+  // 7. window
+  if (t.window.frames > 0) add('gbc_window', 'info', `the window layer is on in ${t.window.frames} frames at WX ${[...t.window.wx].join('/')} WY ${[...t.window.wy].join('/')}: on the Game Boy WX is x + 7 (x = 0 means 7), the window takes the rest of the screen below WY and to the right of WX, and a port needs a second 32x32 map and its own tiles`);
+}
+
 /**
  * @param {Uint8Array} rom
  * @param {{frames?: number, seed?: number}} [o] frames: how long the careless player plays (default 7200 = 2 minutes)
@@ -155,10 +317,12 @@ export function checkCartridge(rom, o = {}) {
   const checks = [];
   const add = (id, status, message, hint) => checks.push({ id, status, message, ...(hint ? { hint } : {}) });
 
+  const gcol = o.gbc ? gbcCollector(o.ram && o.ram.state ? o.ram.state.addr : null) : null;      // per-frame Game Boy measurements (only with --target gbc)
+  const gframe = (key) => { const f = gcol && gcol.forScenario(); return f ? (_, m) => f(m) : undefined; };
   // scenario 1: nobody touches anything (the title screen)
-  const idle = runCartridge(rom, { frames: 600, input: '', audio: true });
+  const idle = runCartridge(rom, { frames: 600, input: '', audio: true, onFrame: gframe('idle') });
   // scenario 2: START, then A, then nothing
-  const started = runCartridge(rom, { frames: 300, input: 'START@30,A@120', audio: false });
+  const started = runCartridge(rom, { frames: 300, input: 'START@30,A@120', audio: false, onFrame: gframe('started') });
   // scenario 3: the careless player, sampled
   const seed = o.seed ?? 12345;
   const monkey = monkeyInput(seed);
@@ -166,7 +330,7 @@ export function checkCartridge(rom, o = {}) {
   const notes = new Set();
   const clips = new Set(); const edges = new Set();
   let maxSprites = 0, maxBlank = 0, maxOverBudget = 0;
-  const gbc = { objects: 0, lineMax: 0, lineAt: 0, mode: 16, tiles: 0, ch: [false, false, false, false] };   // only read when o.gbc
+  const gbc = { objects: 0, lineMax: 0, lineAt: 0, mode: 16, tiles: 0, ch: [false, false, false, false], odd: 0, singles: 0, line16Max: 0, line16At: 0, bgHigh: 0, objHigh: 0, loaded: 0 };   // only read when o.gbc
   const heavyFrames = [];
   let shrill = 0, voiced = 0;
   const listen = (m) => {                                   // tonal channels 0-2: is anything audible, and is it above 1.4 kHz?
@@ -184,11 +348,19 @@ export function checkCartridge(rom, o = {}) {
     const g = gbcObjects(m.mem);
     if (g.objects > gbc.objects) { gbc.objects = g.objects; gbc.mode = g.mode; }
     if (g.lineMax > gbc.lineMax) { gbc.lineMax = g.lineMax; gbc.lineAt = g.lineAt; }
-    if (withTiles) gbc.tiles = Math.max(gbc.tiles, tilesInUse(m.mem));
+    if (withTiles) {
+      gbc.tiles = Math.max(gbc.tiles, tilesInUse(m.mem));
+      const u = gbcTileUse(m.mem); gbc.bgHigh = Math.max(gbc.bgHigh, u.bgHigh); gbc.objHigh = Math.max(gbc.objHigh, u.objHigh); gbc.loaded = Math.max(gbc.loaded, u.loaded);
+    }
+    const sh = gbcShapes(m.mem);
+    gbc.odd = Math.max(gbc.odd, sh.odd); gbc.singles = Math.max(gbc.singles, sh.singles);
+    if (sh.line16Max > gbc.line16Max) { gbc.line16Max = sh.line16Max; gbc.line16At = sh.line16At; }
   };
+  const gRun = gframe('careless');
   const run = runCartridge(rom, {
     frames, input: monkey, audio: true,
     onFrame: (f, m) => {
+      if (gRun) gRun(f, m);
       listen(m);
       if (f % 5 === 0) gbcSample(m, f % 15 === 0);
       if (f % 15 !== 0) return;
@@ -206,9 +378,11 @@ export function checkCartridge(rom, o = {}) {
   // scenario 4 (optional): a recorded path, such as a bot's winning run, so late-game screens are checked too
   let script = null;
   if (o.script) {
+    const gScript = gframe('script');
     script = runCartridge(rom, {
       frames: inputLength(o.script), input: o.script, audio: true, save: o.save || null,
       onFrame: (f, m) => {
+        if (gScript) gScript(f, m);
         listen(m);
         if (f % 5 === 0) gbcSample(m, f % 15 === 0);
         if (f % 15 !== 0) return;
@@ -303,6 +477,7 @@ export function checkCartridge(rom, o = {}) {
     if (gbc.ch[3]) notes.push('the noise channel becomes the Game Boy LFSR noise (the sound differs: choose drum hits by ear)');
     notes.push('the two pulse channels map directly (the Game Boy offers duty 12.5, 25, 50 and 75%)');
     add('gbc_audio', 'info', notes.join('; '));
+    gbcFrameChecks(add, gcol.t, gbc, o);
     const kb = Math.ceil(rom.length / 1024);
     add('gbc_rom', 'info', `the cartridge is ${kb} KB: ${rom.length <= 32768 ? 'fits an unbanked 32 KB Game Boy ROM' : 'a Game Boy cart needs a banked memory controller (MBC5 holds up to 8 MB)'}; the 1 KB save fits its save RAM`);
   }

@@ -1,6 +1,6 @@
 # Porting a VLY-1 game to the Game Boy Color: recipe draft (from the ECHO port)
 
-Status: written after one real port (ECHO, ECHO), SDCC 4.2.0 (`-msm83`), tested in PyBoy 2.9.0 only. Nothing was run on real
+Status: written after two real ports (ECHO, a puzzle game; STAR RAPTOR, a real-time shooter; see the end), SDCC 4.2.0 (`-msm83`), tested in PyBoy 2.9.0 only. Nothing was run on real
 hardware or a second emulator. Numbers below are measured (evidence in `evidence/`) unless marked "guess".
 
 ## What was built
@@ -103,7 +103,56 @@ level w6-1), lessons' step frames up to 307 lines (2 frames; the lesson text is 
 Building a screen (`enter()`) takes 8-20 frames with the LCD off (title to menu 8, menu to level 15, pause to grid 20; `evidence/lcd_off_frames.txt`),
 hidden by the fade to black but 5-10x what the VLY-1 does in a frame: `clear_maps()` alone is 4,096 stores in SDCC code.
 
-## Add these to `vly check --target gbc`
+## Testing a port: `vly test --target gbc`
+
+The port is tested with the game's own test specs, on the ROM, in the PyBoy emulator (`python3 -m pip install pyboy`; the command stops with install instructions if Python or PyBoy is missing). The full reference is in `vly docs cli` ("Game Boy Color tests"); what matters for a porter:
+
+1. **Keep the variable names.** The tests read the game's variables by name through the linker map (SDCC: `-Wl-m`; the build must keep globals non-`static`, or `-Dstatic=` as the ECHO build does). `expect.words` / `expect.bytes` of the VLY-1 tests then work unchanged. Where the port numbers things differently (states, because a screen was dropped) give the test a `gbc` object with its own `set`, `ready` and `expect`.
+2. **Input timing is explicit.** The recorded script is counted in Game Boy frames from the moment the test starts (after `ready`). Every press is held at least `hold` frames (default 4), cut short so the button is released the frame before its own next press. VLY-1 never misses a one-frame tap, a port that runs a frame late does: that was the first symptom of "too slow" in ECHO (levels 1 and 2 lost 4-frame taps). `hold: 1` gives the script as written, which is the way to test that a port is fast enough: if the test only passes with a long hold, the frame work is too heavy.
+3. **Pin the frame time too.** A port that keeps a worst-frame counter in a variable can bound it in the same spec: `"words": { "vgb_maxlines": "<=154" }`.
+4. **Prove the test can fail.** A deliberately broken ROM (here: the left/right step table swapped in the binary) fails 92 of 94 of ECHO's tests, and one wrong expectation fails exactly one (`evidence/vly_test_gbc.txt` in the port's folder).
+
+## The shared runtime and the second port (stage 1 results)
+
+**The runtime** (`runtime/gbc/`, README there): `crt0.s`, a frame loop, `set_cell` / `put_text` / `sprite` (with an allocator and flicker) / `bg_pal` + fades / `tone` + sfx + music /
+`btn` / save / banked reads / `load_tiles` / `load_font`, in VLY-1 names and values. ECHO was rebuilt on it (its own hardware layer deleted, the tape and music tables stayed in the game): all **92
+stored routes win in exactly par moves**, the 94 tests of `vly test --target gbc` pass, and 212 of 214 screenshots at many states are pixel-identical to the first build (the other 2 differ for a few
+frames by an animation phase and a queued write; `evidence/runtime_parity/` in the port's folder). ECHO's frame time is about the same (careless play, world 1: mean 55 lines against 50 before, worst frame 437 against 631; the 92 routes' worst frame 119 lines against 161).
+
+**STAR RAPTOR** (`games/star-raptor/gbc/`, README there) is a hand port of a real-time shooter to the runtime: three stages, three bosses, up to 40 objects on screen, sound effects. The port is **logic-exact**:
+`vly test --target gbc` runs the game's own 13 tests on the ROM and all pass, including the bot's 15,870-frame winning run through all three bosses. It is **not playable at speed**: **22.7 game frames a second**
+(mean frame 213 % of a Game Boy frame), because a runtime `sprite()` call per sprite per frame costs 1,100-3,500 cycles and SDCC's array code costs about 2,000 cycles an enemy per pass. The honest numbers and
+what they mean for a compiler are in that README. The short list:
+
+* A real-time port needs inline OAM writes with static slots (not a call per sprite), byte-typed arrays, and cost reports; the VLY-1 share-to-Game-Boy ratio is **3 times for ECHO and about 20 times for STAR RAPTOR**, so no single factor can predict a port.
+* Recorded input must be counted in **game frames** (`"clock": true`), or a port that runs late desynchronises its bot after seconds. VLY-1's "lower sprite number is in front" costs a re-pack on every show/hide.
+* Exactness is possible: same 16-bit arithmetic, same xorshift32, same stage scripts gave the identical game, which is what lets the VLY-1 tests be the Game Boy tests.
+
+### `vly check --target gbc`: what was added, and what it predicted against what was measured
+
+Added from the list below (each with a test in `test/check-gbc.test.js`): per-state frame cost (`gbc_frame_cost`, using the game's `state` variable), map cells changed per frame (`gbc_cells`), palette entries changed per frame
+(`gbc_palette`), tile art rewritten (`gbc_tile_writes`), sprites that move or change per frame (`gbc_sprite_updates`, new), sprite shape (`gbc_sprite_shape`: odd first tile; `gbc_singles`; `gbc_scanline_16`: objects per line in 8x16 mode with 8x8 sprites counted 16 tall),
+the tile budget (`gbc_tile_budget`: slots loaded and tiles numbered 256+), audio (`gbc_audio_volume`: pulse volume changes while sounding; `gbc_audio_triangle`: more than 4 levels; `gbc_audio_noise`), and the window (`gbc_window`).
+Not done: expensive-operation counts per frame (the VM does not count MUL/DIV/MOD per frame), save/ROM split.
+
+| Check | On ECHO (VLY-1 run) | What the port measured |
+|---|---|---|
+| `gbc_scanline_16` | 19 objects on a line (the tape) | 19 on the VLY-1 run; the port moved the tape to the window |
+| `gbc_sprite_shape` | 2 sprites start on an odd tile | the converter needed exactly 2 pads (before `arr0` and `edge_l`) |
+| `gbc_tile_budget` | 406 slots hold art, 23 sprite tiles and 17 background tiles are 256+ | the port needs 460 tiles and both video banks |
+| `gbc_palette` | 1,064 frames change more than 24 entries (max 52) | 64 entries per fade step: shadow palettes copied one half per VBlank |
+| `gbc_cells` | 85 frames change more than 200 cells (max 354) | a lesson change drew 100+ cells; screen builds with the screen off took 8-20 frames |
+| `gbc_audio_triangle`, `gbc_audio_volume` | triangle uses 10 volumes, pulse volumes ramp in 18,398 frames | wave channel has 4 levels; notes use hardware envelopes |
+| `gbc_sprite_updates` | 16 sprites change in 1 frame in 20 (68 % of a frame by the call model) | the step frames were 50-140 lines (30-90 %) |
+| **On STAR RAPTOR** | | |
+| `gbc_sprites` | FAIL: 54 objects needed at once | 40 on screen (the limit), the rest flickered or dropped |
+| `gbc_scanline_16` | 14 objects on one line | 14 on one line, in 1.1 % of frames (the check says 12 in the unflagged 8x8-mode count) |
+| `gbc_sprite_updates` | 21 sprites change in 1 frame in 20: about 90 % of a frame for the calls alone | the sprite machinery took about 45 % of a mean frame of 2.1 frames: right order of magnitude |
+| `gbc_frame_cost` | passes (p95 14.8 % of the VLY-1 budget) | **missed**: p95 was 3.7 Game Boy frames; the per-state threshold cannot see a 20-times ratio, `gbc_sprite_updates` did |
+| `gbc_palette`, `gbc_audio_volume` | 120 frames over 24 entries; 2,589 frames of volume ramps | fades 72,000 cycles a step; sound effects use the hardware envelope |
+| `gbc_cells` | passes (9 frames over 40 cells) | cell queue high-water 37 of 256 in play |
+
+## Add these to `vly check --target gbc` (the list as proposed after ECHO; see above for what was built)
 
 These would each have caught a problem before I wrote C:
 
@@ -130,7 +179,7 @@ These would each have caught a problem before I wrote C:
 - **Audio**: a tone/volume/duty model per frame -> note events with hardware envelopes; the triangle as wave RAM; noise divisors.
 - **Saves**: 1 KB commit model -> battery RAM (easy).
 - **Input**: `btn/btnp` (easy).
-- **Determinism and testing**: the VLY test specs (`vly.json` tests, `--mem` expectations) could run on the ROM through an emulator if the compiler emitted a symbol map. That is how I verified: every number in this document comes from reading the game's own variables in PyBoy.
+- **Determinism and testing**: done by hand-ported games already: `vly test --target gbc` runs a game's own tests (recorded inputs, `expect.words`/`expect.bytes`) on the ROM in PyBoy through the linker's symbol map; see "Testing a port" above. A compiler only has to emit the map (and keep the variable names).
 
 The data converters in `tools/` (art, palettes, levels/assets, tables, music, ROM layout) and the verification harness (replay, compare, frame-time, OAM, audio) are game-independent apart from `echo_tape.py` and the level grammar in `levels2gb.py`; the C in `rom/src/hw.c`, `snd.c`, `crt0.s` is the start of a shared runtime.
 

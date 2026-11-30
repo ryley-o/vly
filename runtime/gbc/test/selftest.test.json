@@ -1,0 +1,215 @@
+{
+ "target": "gbc",
+ "gbc": {
+  "rom": "build/selftest.gb",
+  "map": "build/selftest.map",
+  "boot": 260,
+  "hold": 1
+ },
+ "tests": [
+  {
+   "name": "sprite() sizes: 16x16 = 2 objects, 8x16 flipped in X, 8x8 flipped in Y (moved up 8), 32x32 = 8 objects column-major, a sprite off screen takes none",
+   "set": {
+    "go": 1,
+    "script": 0
+   },
+   "gbc": {
+    "ready": {
+     "f": ">=12"
+    }
+   },
+   "frames": 3,
+   "expect": {
+    "bytes": {
+     "0xC000": [
+      36,
+      18,
+      100,
+      0,
+      36,
+      26,
+      102,
+      0,
+      76,
+      58,
+      10,
+      35,
+      98,
+      78,
+      20,
+      64,
+      56,
+      108,
+      40,
+      0,
+      72,
+      108,
+      42,
+      0,
+      56,
+      116,
+      44,
+      0,
+      72,
+      116,
+      46,
+      0,
+      56,
+      124,
+      48,
+      0,
+      72,
+      124,
+      50,
+      0,
+      56,
+      132,
+      52,
+      0,
+      72,
+      132,
+      54,
+      0
+     ],
+     "vgb_obj_used": 12
+    }
+   }
+  },
+  {
+   "name": "hide_sprite() frees its objects (y = 0) and nothing else moves",
+   "set": {
+    "go": 1,
+    "script": 1
+   },
+   "gbc": {
+    "ready": {
+     "f": ">=12"
+    }
+   },
+   "frames": 3,
+   "expect": {
+    "bytes": {
+     "0xC00C": [
+      0
+     ],
+     "0xC010": [
+      56,
+      108,
+      40,
+      0
+     ],
+     "vgb_obj_used": 11
+    }
+   }
+  },
+  {
+   "name": "twelve 16x16 sprites on one row (24 objects on the same lines): flicker, sprite 0 is fixed in front",
+   "set": {
+    "go": 1,
+    "script": 2
+   },
+   "gbc": {
+    "ready": {
+     "f": ">=12"
+    }
+   },
+   "frames": 3,
+   "expect": {
+    "bytes": {
+     "vgb_flicker": 1,
+     "vgb_line_peak": 24,
+     "vgb_obj_used": 24,
+     "0xC002": [
+      100,
+      0
+     ],
+     "0xC000": [
+      76
+     ]
+    },
+    "words": {
+     "vgb_flicker_frames": ">=5"
+    }
+   }
+  },
+  {
+   "name": "more than 40 objects needed: 40 are placed, 10 dropped, order rotates",
+   "set": {
+    "go": 1,
+    "script": 3
+   },
+   "gbc": {
+    "ready": {
+     "f": ">=12"
+    }
+   },
+   "frames": 6,
+   "expect": {
+    "bytes": {
+     "r_dropped": 10,
+     "r_used": 40
+    }
+   }
+  },
+  {
+   "name": "a sprite that only moves is rewritten in place (fast path); one that appears takes the first free objects; one that leaves frees them",
+   "set": {
+    "go": 1,
+    "script": 4
+   },
+   "gbc": {
+    "ready": {
+     "f": ">=12"
+    }
+   },
+   "frames": 3,
+   "expect": {
+    "bytes": {
+     "vgb_obj_used": 1,
+     "0xC000": [
+      0
+     ],
+     "0xC008": [
+      116,
+      108,
+      50,
+      0
+     ],
+     "spr_n_fast": ">=3"
+    }
+   }
+  },
+  {
+   "name": "cells, text, save, banked reads, rand, palettes with fades (all done in game_init)",
+   "frames": 20,
+   "expect": {
+    "words": {
+     "r_cell": 13829,
+     "r_text": 8433,
+     "r_font_base": 200,
+     "r_save16": 48879,
+     "r_rand1": 33153,
+     "r_rand2": 24609,
+     "r_pal_full": 32767,
+     "r_pal_half": 15855
+    },
+    "bytes": {
+     "r_len": 5,
+     "r_save8": 66,
+     "r_bank_ok": 1
+    }
+   }
+  },
+  {
+   "name": "btn() and btnp() see A and RIGHT, in the VLY-1 bit order",
+   "frames": 20,
+   "input": "A+RIGHT@4-8",
+   "expect": {
+    "bytes": {
+     "r_seen": 24,
+     "r_btnp_seen": 24
+    }
+   }
+  }
+ ]
+}

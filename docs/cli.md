@@ -23,9 +23,10 @@ Every command accepts `--json` and then prints one JSON object with `"ok": true|
 | `vly run ... --set level=7,lives=3` | start from a chosen state: variables are set after `init()`, before frame 1 (to test or record stage 7 without playing stages 1 to 6); also `--audio` for an audible-seconds and peak line |
 | `vly import <picture.png> [--name hero] [--cell 16x16] [--tile] [-o hero.tiles]` | turn any PNG into `.tiles` text, reducing the colours to what the hardware allows (3 for sprites, 4 for tiles) and printing the palette to set |
 | `vly check [cart|source] [--frames N]` | quality gates: plays the game with no input, with START, and with a careless random player (default 7,200 frames, two minutes), and reports faults, cycle budget, a frozen game, whether START does anything, sound on the title and in play, sprite use, text covered by sprites, variety, saves. Every WARN is a bug to fix or a decision to explain; a FAIL means not finished (exit code 1) |
-| `vly check ... --target gbc` | adds the limits a port to a Game Boy Color cartridge has to meet: objects (a 16x16 sprite is 2, a 32x32 sprite is 8; the Game Boy has 40 and draws 10 a scanline), tiles on screen, work RAM, how much of the cycle budget the worst frame uses, which sound channels are used, ROM size. Opt in; see `vly docs hardware`, "Porting to the Game Boy Color" |
+| `vly check ... --target gbc` | adds the limits a port to a Game Boy Color cartridge has to meet (and per-frame measurements: frame cost by `state`, map cells and palette entries changed a frame, sprites that move a frame, sprite shape, volume ramps; see `vly docs ref-gameboy`): objects (a 16x16 sprite is 2, a 32x32 sprite is 8; the Game Boy has 40 and draws 10 a scanline), tiles on screen, work RAM, how much of the cycle budget the worst frame uses, which sound channels are used, ROM size. Opt in; see `vly docs hardware`, "Porting to the Game Boy Color" |
 | `vly check ... --input-file tests/win.input [--save after.sav]` | also play a recorded path (for example a bot's winning run) and check its faults, budget, sprites and covered text, so late-game screens that careless play never reaches are covered. Paths up to 15 minutes are played. To reach a late screen that needs earlier progress (an adult pet, stage 3), start from a save with `--save` (make one with a bot or `vly run ... --save-out`). A budget failure names the frame and which run it came from; replay it with `vly run ... --worst 5`. Also warns about a **re-skin** (a project whose code, levels or art are mostly a shipped template's or sample game's), warns when `DESIGN.md` is missing, and warns about shrill tones (above 1.4 kHz for a long time) and about saving more than about 3 times a minute |
 | `vly run ... --worst N` | also list the N worst frames by cycles, and with the source which functions spent them (a frame over 80,000 cycles gets a warning and this listing automatically) |
+| `vly test --target gbc [--rom R --map M]` | run the same tests on a Game Boy Color ROM in the PyBoy emulator (recorded inputs, `expect.words`/`expect.bytes` read through a symbol map); needs Python 3 and `pip install pyboy`; see "Game Boy Color tests" below |
 | `vly test --accept` | after a change you made on purpose and looked at, take the new picture/state hash of tests whose hash changed (a test that fails for any other reason is never accepted); `--update` only fills `"auto"` |
 | `vly tiles <file> [-o out.bin] [--sheet preview.png] [--colors c0,c1,c2,c3]` | convert `.tiles` text or `.png` art to tile data, or preview it: the sheet shows every tile and multi-tile sprite assembled with its name (color 0 as a checkerboard); `--colors 9bd,fff,8a5,321` previews with real palette colors; `--raw` gives the plain grid |
 | `vly isa` | instruction table |
@@ -109,6 +110,44 @@ A test runs the program for `frames` with `input`, then checks `expect`:
 - `"save": "file.sav"` starts the test from a save file.
 - `"set": { "level": 7, "lives": 3 }` starts the test from a chosen state: those variables are set after `init()`, before the first frame (the same as `vly run --set`). Use it to reach a scene without walking the menus, so one menu change does not break every test.
 - `"inputFile": "tests/clear.input"` reads the input script from a file (in addition to `input`): newlines separate segments and `#` starts a comment. Use it for long inputs recorded by a bot (see `vly docs workflow`).
+
+## Game Boy Color tests: `vly test --target gbc`
+
+A game that has been ported (by hand, for now: see `vly docs ref-gameboy`) to a Game Boy Color ROM can run **its own tests** on that ROM: the same recorded inputs, the same variable expectations, checked in an emulator. Needs Python 3 and PyBoy (`python3 -m pip install pyboy`; tested with 2.9.0). Without them the command stops and says how to install it; `--python /path/to/python` or `VLY_PYTHON` picks another interpreter. Nothing else is installed or downloaded.
+
+The ROM and its symbol map come from a `gbc` section of the spec (paths relative to the spec file) or from `--rom` and `--map`:
+
+```json
+{
+  "name": "mygame",
+  "gbc": { "rom": "gbc/game.gbc", "map": "gbc/build/game.map", "hold": 4, "boot": 260,
+           "ready": { "state": 5, "trans": 0 }, "widths": { "score": 2 } },
+  "tests": [
+    { "name": "level 1 is solved", "frames": 182, "inputFile": "tests/l0.input",
+      "set": { "level": 0, "state": 5, "next_state": 6, "trans": 1 },
+      "expect": { "words": { "won": 1, "n_win": 6 }, "maxCycles": 80000 },
+      "gbc": { "set": { "level": 0, "next_state": 5, "trans": 1 }, "ready": { "state": 5, "lidx": 0, "trans": 0 } } }
+  ]
+}
+```
+
+Run `vly test --target gbc` (or `vly test --target gbc path/to/spec`). What is different from a VLY-1 run:
+
+- **The machine** is the ROM, started from the state after the Game Boy's own boot (`boot` frames of the ROM running first, default 260: title screen up). Every test starts from that same snapshot.
+- **The symbol map** is a linker map (SDCC `.map`: lines like `0000C0A0  _score  module`), a `.sym` file (`00:c0a0 score`) or JSON `{ "score": 49312 }`. Variables are found by name; `name[3]` is element 3 and a plain address (`0xC010`) also works. Only globals are in a map (a `static` the compiler drops has no entry: the error says so).
+- **Widths.** VLY-1 variables are all 16 bits; a C variable can be 8 or 16. `expect.bytes` reads one byte per name (a list reads consecutive bytes), `expect.words` reads the variable's own width: the distance to the next symbol, at most 2. Say it yourself with `"widths": { "score": 2 }` in the `gbc` section, or per key with `name:1` / `name:2` (`"words": { "lives:1": 3 }`). For arrays the element size is the same width (`bytes` use 1, `words` 2 unless `widths` says otherwise).
+- **Expected values** are numbers, or strings with a comparison: `"<=154"`, `">=1"`, `"!=0"`, `"<10"`. (Use it to bound a frame-time counter the ROM keeps in a variable.)
+- **`set`** writes variables after the boot snapshot, before anything runs, with the Game Boy's own variable names and numbering (a port's state numbers need not match the VLY-1 game's).
+- **`ready`** (spec level, or per test in its `gbc` object) waits, after `set`, until all the conditions hold (`{ "state": 5, "trans": 0, "timeout": 600 }`, values may carry a comparison), and *then* the test's frame 0 begins. Use it for a screen change the ROM takes frames to make (a fade, a level load). It fails with a clear message when it never holds.
+- **Per-test overrides.** A test may have a `gbc` object: its keys (`set`, `expect`, `frames`, `input`, `inputFile`, `ready`, `hold`, `clock`, `screenshot`) replace the test's own for the ROM run; `"gbc": false` leaves the test out. A spec with `"target": "gbc"` only runs with `--target gbc` (a plain `vly test` skips it, so it does not try to build a cartridge for it).
+- **What is checked.** `expect.words` and `expect.bytes` only. `frameHash`, `stateHash`, `maxCycles` and `saves` describe the VLY-1 machine: a test that has nothing else is reported `SKIP` (never as a pass); `--update` and `--accept` do nothing here. Add `expect.words`/`bytes` (or a `gbc.expect`) to put the test on the ROM.
+- **Pictures.** `--screenshot-dir dir` (or `"screenshot": "file.png"` in a test's `gbc` object) saves the final screen of each ROM test as a PNG for you to look at; it is not compared.
+
+**Input timing.** The script is the same text as `vly run --input` (`RIGHT@70`, `A@30-3000/3`, `inputFile`), counted in frames from the moment the test starts (after `ready`). VLY-1 reads the buttons once per frame and never misses a one-frame tap; a Game Boy port that runs a frame late does (ECHO's port only caught presses of 4 frames, 12 frames apart). So the mapping is explicit: **every press is held for at least `hold` frames (default 4)**: a press that lasts k frames in the script lasts max(k, hold) frames on the ROM, cut short so the button is always released for the frame before its own next press (a mashed `A@0-99/3` becomes pressed, pressed, released, ...). `"hold": 1` plays the script exactly as written; a long hold is never changed. **Real-time games: `"clock": true`.** A game that can run a frame late (it did too much work between two VBlanks) shifts a recorded input against its own logic, and then a bot's winning run no longer wins; and reading memory "after N video frames" lands in the middle of a game frame. With `"clock": true` (in the `gbc` section or in a test) the script is counted in *game* frames, using the two counters the VLY-1 Game Boy runtime keeps (`vgb_started`, added to right after the pad is read, and `vgb_frames`, added to when a game frame has finished, then the empty function `vgb_frame_end` is called; all three must be in the symbol map). The harness zeroes the counters at the start of the test (the next frame to start is frame 0, and `frames()` reads 0 in it, as in a VLY-1 run), applies the buttons of frame k before frame k starts, however many video frames the frames before it took, and reads `expect` variables exactly between two game frames (a hook on `vgb_frame_end`). `hold` then defaults to 1 (the script exactly as written). Use it for any game whose recorded input is frame-exact; a game that is not built on the runtime cannot use it. If the ROM never completes the frames the test fails with a message saying so.
+
+The frames are the Game Boy's frames (59.7 Hz, one pad read per VBlank); the test runs `frames` of them (plus `"extraFrames"` from the `gbc` section, if given), then reads memory.
+
+The emulator helper is `tools/gbc/vlygb.py` in this repository: a small Python module you can also import (`Emu`: boot a ROM, press, read and write RAM, screenshot, list the objects in OAM and count them per scanline).
 
 ## Files
 

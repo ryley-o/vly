@@ -1,0 +1,16 @@
+15870 game frames played from the title with the recorded bot input, in 41919 video frames (22.7 game frames per second where the console runs 59.7); 7 screen-change frames (screen switched off) left out below
+frame work in lines of 154 (456 clock cycles a line): mean 327.5 (213% of a frame), p50 309, p95 575, p99 740, max 1116 (725%)
+late frames (work over 154 lines): 15424 of 15863 (97.2%); over 2 frames (308 lines): 7995
+  state title        frames     50 mean  189.5 p95  492 max  556 late 12 (24.0%)
+  state card         frames    240 mean   66.4 p95  402 max  403 late 21 (8.8%)
+  state play         frames  14828 mean  339.9 p95  581 max 1116 late 14768 (99.6%)
+  state stage clear  frames    645 mean  191.2 p95  284 max  772 late 620 (96.1%)
+  state win          frames    100 mean   52.0 p95  100 max  464 late 3 (3.0%)
+  stage 1 gameplay frames   4743 mean  294.3 p95  558 max 1040 late 4723 (99.6%)
+  stage 2 gameplay frames   5198 mean  336.9 p95  537 max  890 late 5169 (99.4%)
+  stage 3 gameplay frames   5532 mean  364.5 p95  642 max 1116 late 5496 (99.3%)
+objects on screen at once: most 40 of 40; video frames with each count: 0:612, 7:8, 8:16, 9:330, 10:32, 11:464, 12:437, 13:685, 14:1677, 15:2157, 16:2348, 17:4096, 18:3010, 19:5750, 20:2985, 21:2919, 22:2253, 23:2178, 24:1677, 25:1456, 26:1135, 27:1350, 28:917, 29:737, 30:729, 31:320, 32:381, 33:304, 34:187, 35:235, 36:175, 37:102, 38:143, 39:62, 40:52
+objects on one scanline (limit 10), over 41919 video frames: most 14; frames with more than 10: 471 (1.1%); worst (objects, state, stage, clock) (14, 2, 2, 4951)
+scanline histogram (max objects on any line in a frame: frames): 0:612, 2:16, 3:545, 4:2094, 5:6173, 6:13995, 7:10599, 8:4918, 9:1904, 10:592, 11:291, 12:118, 13:36, 14:26
+runtime counters: flicker frames 777, most objects used 40, objects dropped (last flush) 0, worst sprite_flush 65280 cycles (wraps at 65,536), cell queue high-water 37 of 256
+WRAM: shadow OAM 160 B + variables 6376 B (0xC0A0-0xD988); stack reached down to 0xDF8C (116 B); total 6652 B of 8,192

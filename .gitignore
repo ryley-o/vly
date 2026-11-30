@@ -1,1 +1,5 @@
 .vly-publish.json
+games/*/gbc/build/
+runtime/gbc/test/build/
+runtime/gbc/bench/build/
+__pycache__/

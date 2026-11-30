@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compileToCartridge } from '../src/lang/index.js';
 import { Machine } from '../src/core/index.js';
-import { checkCartridge, gbcObjects, tilesInUse } from '../src/tools/check.js';
+import { checkCartridge, gbcObjects, tilesInUse, gbcShapes, gbcTileUse } from '../src/tools/check.js';
 
 const rom = (src) => compileToCartridge(src, { filename: 't.vly' }).bytes;
 const play = (src, frames = 3) => { const m = new Machine(rom(src)); m.boot(); for (let i = 0; i < frames; i++) m.runFrame(0); return m; };
@@ -50,4 +50,78 @@ test('vly check --target gbc through the CLI: accepts gbc, refuses any other tar
     const bad = spawnSync('node', [cli, 'check', path.join(dir, 'main.vly'), '--target', 'nes', '--frames', '600'], { encoding: 'utf8' });
     assert.notEqual(bad.status, 0); assert.match(bad.stdout + bad.stderr, /--target can only be gbc/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// ---- the per-frame Game Boy checks (frame cost by state, map cells and palette entries per frame, sprite shape, sprite updates, audio, window)
+const full = (src) => compileToCartridge(src, { filename: 't.vly' });
+const checkGbc = (src, frames = 900) => { const r = full(src); return checkCartridge(r.bytes, { frames, gbc: true, ram: r.stats.ram }); };
+const looks = (body, frameBody = '') => `var f;\nfunc init() { hide_all_sprites(); load_font(0); lcd(LCD_BG | LCD_OBJ); ${body} }\nfunc frame() { f++; ${frameBody} }\n`;
+
+test('gbcShapes: an odd first tile on a sprite taller than 8 pixels, 8x8 sprites, and the per-scanline count in 8x16 mode', () => {
+  assert.equal(gbcShapes(play(prog('sprite(0, 10, 10, 101, SPR_16X16); sprite(1, 40, 10, 100, SPR_16X16); sprite(2, 70, 10, 7, SPR_8X16);')).mem).odd, 2);
+  assert.equal(gbcShapes(play(prog('sprite(0, 10, 10, 100, SPR_16X16); sprite(1, 40, 10, 6, SPR_8X16);')).mem).odd, 0);
+  assert.equal(gbcShapes(play(prog('sprite(0, 10, 10, 101, 0); sprite(1, 30, 10, 3, 0);')).mem).odd, 0, 'an 8x8 sprite may use any tile');
+  assert.equal(gbcShapes(play(prog('sprite(0, 10, 10, 101, 0); sprite(1, 30, 10, 3, 0);')).mem).singles, 2);
+  const row = gbcShapes(play(prog('var i = 0; while (i < 12) { sprite(i, i * 12, 50, 100, 0); i++; }')).mem);
+  assert.equal(row.line16Max, 12); assert.equal(row.objects16, 12);
+  const big = gbcShapes(play(prog('sprite(0, 10, 10, 100, SPR_32X32);')).mem);
+  assert.equal(big.objects16, 8); assert.equal(big.line16Max, 4);
+});
+
+test('gbcTileUse: tiles numbered 256 and up (second video bank), and the slots that hold art', () => {
+  const u = gbcTileUse(play(prog('load_font(0); sprite(0, 10, 10, 300, 0); set_cell(1, 1, 400); set_cell(2, 1, 5);')).mem);
+  assert.equal(u.objHigh, 1); assert.equal(u.bgHigh, 1);
+  assert.ok(u.loaded >= 90 && u.loaded < 100, `${u.loaded}`);      // the 95 font glyphs (one is blank)
+});
+
+test('vly check --target gbc: a state that costs a lot every frame warns by state; a light state does not', () => {
+  const heavy = looks('state = 0;', 'if (state == 0 && f > 60) { state = 1; } if (state == 1) { var i = 0; var s = 0; while (i < 2500) { s += i; i++; } }').replace('var f;', 'var f; var state;');
+  const r = checkGbc(heavy, 900);
+  const c = pick(r, 'gbc_frame_cost');
+  assert.equal(c.status, 'warn'); assert.match(c.message, /state 1/); assert.match(c.message, /over 30%/);
+  const light = checkGbc(looks('state = 0;', 'state = 0;').replace('var f;', 'var f; var state;'), 900);
+  assert.equal(pick(light, 'gbc_frame_cost').status, 'pass');
+});
+
+test('vly check --target gbc: redrawing many map cells a frame warns, a few cells do not', () => {
+  const many = checkGbc(looks('', 'fill_cells(0, 0, 20, 8, 1 + (f & 1));'), 600);
+  assert.equal(pick(many, 'gbc_cells').status, 'warn'); assert.match(pick(many, 'gbc_cells').message, /more than 40 map cells/);
+  const few = checkGbc(looks('', 'set_cell(3, 3, 1 + (f & 1)); set_cell(4, 3, 2 + (f & 1));'), 600);
+  assert.equal(pick(few, 'gbc_cells').status, 'pass');
+});
+
+test('vly check --target gbc: changing all palettes at once (a fade) warns, flashing one palette does not', () => {
+  const fade = checkGbc(looks('', 'var p = 0; while (p < 8) { bg_pal(p, f & 15, (f + 1) & 15, (f + 2) & 15, (f + 3) & 15); obj_pal(p, 0, (f + 1) & 15, (f + 2) & 15, (f + 3) & 15); p++; }'), 600);
+  assert.equal(pick(fade, 'gbc_palette').status, 'warn'); assert.match(pick(fade, 'gbc_palette').message, /more than 24 palette entries/);
+  const flash = checkGbc(looks('', 'bg_pal(0, f & 15, 0, 0, 0);'), 600);
+  assert.equal(pick(flash, 'gbc_palette').status, 'pass');
+});
+
+test('vly check --target gbc: a pulse note whose volume changes while it sounds warns; a steady note and a triangle with six volumes behave as said', () => {
+  const ramp = checkGbc(looks('', 'tone(0, 440, 15 - (f & 7), 2);'), 600);
+  assert.equal(pick(ramp, 'gbc_audio_volume').status, 'warn'); assert.match(pick(ramp, 'gbc_audio_volume').message, /channel 0/);
+  const steady = checkGbc(looks('', 'tone(0, 440 + (f & 3) * 20, 9, 2);'), 600);
+  assert.equal(pick(steady, 'gbc_audio_volume').status, 'pass');
+  const tri = checkGbc(looks('', 'tone(2, 220, 3 + (f & 7), 0);'), 600);
+  assert.equal(pick(tri, 'gbc_audio_triangle').status, 'warn');
+  assert.equal(pick(steady, 'gbc_audio_triangle'), undefined);
+});
+
+test('vly check --target gbc: many sprites that change every frame warn (each is a runtime call), still ones do not; odd tiles and 8x16 line crowding are reported', () => {
+  const moving = checkGbc(looks('', 'var i = 0; while (i < 14) { sprite(i, 8 + i * 10, 40 + (f & 7) + i, 100, SPR_16X16); i++; }'), 600);
+  assert.equal(pick(moving, 'gbc_sprite_updates').status, 'warn'); assert.match(pick(moving, 'gbc_sprite_updates').message, /14 sprites move/);
+  const still = checkGbc(looks('sprite(0, 20, 20, 100, SPR_16X16);', 'sprite(1, 60, 20 + (f & 3), 100, SPR_16X16);'), 600);
+  assert.equal(pick(still, 'gbc_sprite_updates').status, 'pass');
+  const shape = checkGbc(looks('sprite(0, 20, 20, 101, SPR_16X16);'), 600);
+  assert.equal(pick(shape, 'gbc_sprite_shape').status, 'warn'); assert.match(pick(shape, 'gbc_sprite_shape').message, /odd tile/);
+  const eights = checkGbc(looks('var i = 0; while (i < 12) { sprite(i, i * 12, 50, 100, 0); i++; }'), 600);
+  assert.equal(pick(eights, 'gbc_scanline_16').status, 'warn'); assert.match(pick(eights, 'gbc_scanline_16').message, /8x16 mode/);
+  assert.equal(pick(eights, 'gbc_singles').status, 'info');
+});
+
+test('vly check --target gbc: the window layer is reported, and nothing new appears without the flag', () => {
+  const win = checkGbc(looks('lcd(LCD_BG | LCD_WIN | LCD_OBJ); window_pos(0, 136);'), 600);
+  assert.equal(pick(win, 'gbc_window').status, 'info'); assert.match(pick(win, 'gbc_window').message, /WX 0 WY 136/);
+  const plain = checkCartridge(full(looks('', 'fill_cells(0, 0, 20, 8, 1 + (f & 1));')).bytes, { frames: 600 });
+  assert.equal(plain.checks.some((c) => c.id.startsWith('gbc')), false);
 });

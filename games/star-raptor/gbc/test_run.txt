@@ -1,0 +1,15 @@
+PASS  vly/games/star-raptor/gbc/star-raptor-gbc.test.json :: title screen
+PASS  vly/games/star-raptor/gbc/star-raptor-gbc.test.json :: title shows the saved best score and stages cleared
+PASS  vly/games/star-raptor/gbc/star-raptor-gbc.test.json :: START shows the stage 1 card (3 lives, 3 bombs)
+PASS  vly/games/star-raptor/gbc/star-raptor-gbc.test.json :: stage 1 starts (shot 1: scrolling space, HUD)
+PASS  vly/games/star-raptor/gbc/star-raptor-gbc.test.json :: holding A fires and scores on rocks
+PASS  vly/games/star-raptor/gbc/star-raptor-gbc.test.json :: START pauses
+PASS  vly/games/star-raptor/gbc/star-raptor-gbc.test.json :: START again resumes
+PASS  vly/games/star-raptor/gbc/star-raptor-gbc.test.json :: B drops a bomb (3 -> 2)
+PASS  vly/games/star-raptor/gbc/star-raptor-gbc.test.json :: SELECT on the title picks stage 3 once it is unlocked
+PASS  vly/games/star-raptor/gbc/star-raptor-gbc.test.json :: a bot plays stage 1 to 3 from the title and wins (full run, about 4.4 minutes)
+PASS  vly/games/star-raptor/gbc/star-raptor-gbc.test.json :: bot clears stage 2 and reaches the stage 3 card
+PASS  vly/games/star-raptor/gbc/star-raptor-gbc.test.json :: bot clears stage 3 and the ending screen shows
+PASS  vly/games/star-raptor/gbc/star-raptor-gbc.test.json :: doing nothing on stage 3 ends in GAME OVER
+
+13 passed, 0 failed (on the Game Boy Color ROM)
