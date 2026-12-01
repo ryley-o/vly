@@ -1,0 +1,14 @@
+# python3 tools/calibrate.py (features: node tools/features.mjs ../src/main.vly ../tests/full.input 15870; lines: measure.py with LINES_OUT) -- first port (stage 1 ROM), with ECHO as the out-of-sample game
+GBC_COST: base 10954, perSprite 9927, perPalette 5140   (cycles)
+fit over 15853 frames: correlation 0.845, mean absolute error 37.5 lines (11% of the mean)
+measured  mean 327.5 p50 309.0 p95 575.0 p99 740.0 lines, 97.3% over a frame
+predicted mean 327.5 p50 328.8 p95 481.2 p99 590.0 lines, 97.5% over a frame; frames classified late / not late correctly: 99.8%
+fitted on the first half, tested on the second: mean error -1.3%, correlation 0.832
+other game: predicted mean 57.4 p50 24.0 p99 610.2 lines, 5.9% over a frame; measured mean 55.2 p50 25.0 p99 373.0, 4.9%
+
+# the same for the tuned port (final ROM)
+GBC_COST: base 16436, perSprite 2296, perPalette 4547   (cycles)
+fit over 15853 frames: correlation 0.818, mean absolute error 13.1 lines (12% of the mean)
+measured  mean 107.1 p50 102.0 p95 156.0 p99 197.0 lines, 5.4% over a frame
+predicted mean 107.1 p50 106.5 p95 141.8 p99 177.0 lines, 2.8% over a frame; frames classified late / not late correctly: 94.3%
+fitted on the first half, tested on the second: mean error +2.1%, correlation 0.816

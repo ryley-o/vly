@@ -15,11 +15,11 @@ NAMES = {0: 'idle frame (nothing)', 1: 'loop of K=40 empty iterations', 2: 'spri
          7: 'set_cellp() x40, every cell changes', 8: 'set_cellp() x40, no cell changes', 9: 'put_text 2 x 20 characters (half change)', 10: 'print_u (5-digit field)',
          11: 'tone() x8 (pitch moves, same note)', 12: 'rand16() x10', 13: 'fill_cells 20x1, x20 (cells change every other call)', 14: 'fade_set (rescale 64 colours)',
          15: 'btn() x20', 16: '8 sprites, one appears/disappears each frame (layout change)',
-         17: '25 sprites 16x16 spread out, unchanged (50 objects: rotation every frame)', 18: '20 sprites 16x16 spread out, unchanged (40 objects, no rotation)', 19: '25 sprites, all fixed: crowded layout rebuilt each frame, no rotation', 20: 'emit_dispatch alone x20 (16x16)', 21: '20 sprites 16x16, layout rebuilt every frame (not crowded)'}
+         17: '25 sprites 16x16 spread out, unchanged (50 objects: rotation every frame)', 18: '20 sprites 16x16 spread out, unchanged (40 objects, no rotation)', 19: '25 sprites, all fixed: crowded layout rebuilt each frame, no rotation', 20: 'emit_dispatch alone x20 (16x16)', 21: '20 sprites 16x16, layout rebuilt every frame (not crowded)', 22: 'empty function call x40', 23: 'bank_call() trampoline x40 (empty function)'}
 emu = Emu(rom, boot=120)
 out = []
 base = None
-for bid in range(0, 22):
+for bid in range(0, 24):
     emu.reset_to_boot(); emu.tick(10)
     emu.write(S['bench_id'], bid)
     xs = []

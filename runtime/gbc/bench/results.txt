@@ -1,23 +1,25 @@
 operation (per frame)                                            lines     max cycles over idle
 idle frame (nothing)                                               5.0       5            0
 loop of K=40 empty iterations                                      7.0       7          912
-sprite() x8, 16x16, nothing changed                               25.0      25         9120
+sprite() x8, 16x16, nothing changed                               25.2      26         9234
 sprite() x8, 16x16, moved in x (fast path)                        65.0      65        27360
-sprite() x8, 16x16, moved in y 0-3 px (band changes: general path)    71.0      73        30073
+sprite() x8, 16x16, moved in y 0-3 px (band changes: general path)    71.0      73        30096
 sprite() x8, 8x8, moved in x (fast path)                          60.0      60        25080
-sprite() x4, 32x32, moving in y (general path)                   236.3     253       105484
+sprite() x4, 32x32, moving in y (general path)                   237.0     253       105780
 set_cellp() x40, every cell changes                              309.4     362       138795
 set_cellp() x40, no cell changes                                  98.0      98        42408
-put_text 2 x 20 characters (half change)                         137.8     185        60556
-print_u (5-digit field)                                           39.9      44        15903
+put_text 2 x 20 characters (half change)                         138.5     185        60876
+print_u (5-digit field)                                           39.8      44        15880
 tone() x8 (pitch moves, same note)                               137.0     137        60192
 rand16() x10                                                      13.0      13         3648
 fill_cells 20x1, x20 (cells change every other call)            1522.1    1770       691797
-fade_set (rescale 64 colours)                                    162.8     372        71934
+fade_set (rescale 64 colours)                                     67.5      82        28500
 btn() x20                                                          6.0       6          456
-8 sprites, one appears/disappears each frame (layout change)     136.8     148        60112
+8 sprites, one appears/disappears each frame (layout change)     136.8     149        60123
 25 sprites 16x16 spread out, unchanged (50 objects: rotation every frame)   603.3     604       272813
 20 sprites 16x16 spread out, unchanged (40 objects, no rotation)    59.0      59        24624
 25 sprites, all fixed: crowded layout rebuilt each frame, no rotation   590.0     590       266760
 emit_dispatch alone x20 (16x16)                                   85.0      85        36480
 20 sprites 16x16, layout rebuilt every frame (not crowded)       260.0     260       116280
+empty function call x40                                           13.0      13         3648
+bank_call() trampoline x40 (empty function)                       28.0      28        10488

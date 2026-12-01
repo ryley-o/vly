@@ -15,16 +15,25 @@ for l in open(rom.replace('.gbc', '.map')):
     if m: S[m.group(2)] = int(m.group(1), 16)
 VLY = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '..')
 masks = json.loads(subprocess.run(['node', '-e', "import('%s/src/tools/input.js').then(m=>{const f=m.parseInputSpec(require('fs').readFileSync('%s','utf8'));console.log(JSON.stringify(Array.from({length:%d},(_,i)=>f(i))))})" % (VLY, inp, frames + 5)], capture_output=True, text=True).stdout)
+LINES_OUT = [] if os.environ.get('LINES_OUT') else None
+DUMP = [] if os.environ.get('DUMP') else None
 e = Emu(rom, boot=260)
 rd = lambda n, w=1: e.read(S[n], w)
+rd_arr = lambda n, i: e.read(S[n] + (4 if n == 'prof_sum' else 2) * i, 4 if n == 'prof_sum' else 2)
 START = [(S['tick'], 0, 2), (S['fading'], 2, 2), (S['fade_lvl'], 4, 2), (S['fade_tgt'], 0, 2), (S['fade_t'], 0, 2)]
 lines = []; by_state = collections.defaultdict(list); by_stage = collections.defaultdict(list); lcdoff_frames = [0]
 last_off = [rd('vgb_lcdoff')]
 def per_frame(k):
     l = rd('vgb_lines', 2); st = rd('state', 2)
     off = rd('vgb_lcdoff')
-    if off != last_off[0]: last_off[0] = off; lcdoff_frames[0] += 1; return          # a frame that used screen_off (a screen change): its time is not play time
+    if off != last_off[0]:
+        last_off[0] = off; lcdoff_frames[0] += 1
+        if LINES_OUT is not None: LINES_OUT.append((k, -1, st))
+        return          # a frame that used screen_off (a screen change): its time is not play time
     lines.append(l); by_state[st].append(l)
+    if LINES_OUT is not None: LINES_OUT.append((k, l, st))
+    if DUMP is not None and os.environ.get('DUMP_ALL'): DUMP.append((k, l, st, [e.read(S['prof_last'] + i, 1) for i in range(12)], [e.read(S['enem'] + 32 * j, 1) for j in range(8)]))
+    if DUMP is not None and not os.environ.get('DUMP_ALL') and l > int(os.environ.get('DUMP_MIN', 250)): DUMP.append((k, l, st, rd('stage', 2), rd('clock_', 2), [e.read(S['prof_last'] + i, 1) for i in range(12)] + ([e.read(S['prof_ly'] + 2 * i, 2) for i in range(5)] if 'prof_ly' in S else []) if 'prof_last' in S else 0))
     if st in (2, 4, 6): by_stage[rd('stage', 2)].append(l)
 objs_max = [0]; line_hist = collections.Counter(); over10_ticks = [0]; ticks_n = [0]; obj_hist = collections.Counter(); worst = [(0, None)]
 def per_tick():
@@ -44,6 +53,8 @@ t = e.play_clock(S, masks, frames, per_frame, per_tick, START)
 q = lambda a, f: sorted(a)[min(len(a) - 1, int(len(a) * f))]
 out = []
 w = out.append
+if LINES_OUT is not None: open(os.environ['LINES_OUT'], 'w').write('\n'.join('%d %d %d' % r for r in LINES_OUT) + '\n')
+if DUMP is not None: open(os.environ['DUMP'], 'w').write('\n'.join(map(str, DUMP)) + '\n')
 w(f'{frames} game frames played from the title with the recorded bot input, in {t} video frames ({frames / t * 60:.1f} game frames per second where the console runs 59.7); {lcdoff_frames[0]} screen-change frames (screen switched off) left out below')
 w(f'frame work in lines of 154 (456 clock cycles a line): mean {sum(lines)/len(lines):.1f} ({sum(lines)/len(lines)/1.54:.0f}% of a frame), p50 {q(lines,.5)}, p95 {q(lines,.95)}, p99 {q(lines,.99)}, max {max(lines)} ({max(lines)/1.54:.0f}%)')
 over = sum(1 for x in lines if x > 154)
@@ -54,7 +65,10 @@ for sg, a in sorted(by_stage.items()): w(f'  stage {sg + 1} gameplay frames {len
 w(f'objects on screen at once: most {objs_max[0]} of 40; video frames with each count: ' + ', '.join(f'{k}:{v}' for k, v in sorted(obj_hist.items())))
 w(f'objects on one scanline (limit 10), over {ticks_n[0]} video frames: most {max(line_hist)}; frames with more than 10: {over10_ticks[0]} ({100*over10_ticks[0]/ticks_n[0]:.1f}%); worst (objects, state, stage, clock) {worst[0]}')
 w('scanline histogram (max objects on any line in a frame: frames): ' + ', '.join(f'{k}:{v}' for k, v in sorted(line_hist.items())))
-w(f"runtime counters: flicker frames {rd('vgb_flicker_frames', 2)}, most objects used {rd('vgb_peak_objs')}, objects dropped (last flush) {rd('vgb_obj_dropped')}, worst sprite_flush {rd('vgb_flush_max') * 256} cycles (wraps at 65,536), cell queue high-water {rd('vgb_cq_max')} of 256")
+w(f"runtime counters: flicker frames {rd('vgb_flicker_frames', 2) + (rd('vgb_ent_thin_frames', 2) if 'vgb_ent_thin_frames' in S else 0)}, most objects used {rd('vgb_peak_objs')}, objects dropped (last flush) {rd('vgb_obj_dropped')}, worst sprite_flush {rd('vgb_flush_max') * 256} cycles (wraps at 65,536), cell queue high-water {rd('vgb_cq_max')} of 256")
+if 'prof_sum' in S:
+    names = {1: 'play_update (all of the below, and more)', 2: '  update_pbullets', 3: '  update_enemy loop', 4: '  update_ebullets', 5: '  update_items', 6: '  spawner', 7: '  world_update', 8: 'draw (draw_play/title + ents_build)', 9: '  ents_build', 10: 'draw_hud', 11: '  ents_frame_end (crowd count)', 0: '  draw_play'}
+    w('in-ROM section timing (cycles per call, calls per game frame; DIV ticks of 256 cycles): ' + '; '.join(f"{names[i].strip()} {rd_arr('prof_sum', i) * 256 / max(1, rd_arr('prof_n', i)):.0f} x{rd_arr('prof_n', i) / frames:.2f}" for i in list(range(1, 12)) + [0]))
 # WRAM: the linker map's data area and the stack
 mp = open(rom.replace('.gbc', '.map')).read()
 m = re.search(r'^_DATA\s+([0-9A-F]{8})\s+([0-9A-F]{8})', mp, re.M)

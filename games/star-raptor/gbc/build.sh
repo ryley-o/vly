@@ -10,7 +10,9 @@ python3 "$T/vlydata2c.py" "$GEN/stardata.h" "$VLY/games/star-raptor/src/main.vly
 node -e "const q=Array.from({length:65},(_,i)=>Math.round(256*Math.sin((i*Math.PI)/128)));console.log('#define SINQ '+q.join(','))" >> "$GEN/stardata.h"      # VLY-1's sin() table (std library)
 python3 "$T/mkrom.py" layout "$GEN"
 echo '#include <stdint.h>' > "$GEN/romdata_inc.h"; cat "$GEN/romdata.h" >> "$GEN/romdata_inc.h"
-VGB_CFLAGS="-DVGB_WIN_ROWS=18" GAME_CFLAGS="-DVGB_WIN_ROWS=18 -Dstatic=" VGB_INC="$GEN" VGB_TITLE=STARRAPTOR \
-    bash "$VLY/runtime/gbc/build.sh" "$OUT" star-raptor "$HERE/src/star.c"
+(cd "$OUT" && cp "$HERE/src/star_a.s" . && sdasgb -plosgff star_a.rel star_a.s)
+(cd "$OUT" && cp "$HERE/src/star_a.s" . && sdasgb -plosgff star_a.rel star_a.s)      # the assembly hot loops
+VGB_CFLAGS="-DVGB_WIN_ROWS=18" GAME_CFLAGS="-DVGB_WIN_ROWS=18 -Dstatic= ${GAME_PROF:+-DPROF}" VGB_INC="$GEN" VGB_TITLE=STARRAPTOR \
+    EXTRA_OBJS="$OUT/star_a.rel" bash "$VLY/runtime/gbc/build.sh" "$OUT" star-raptor "$HERE/src/star.c"
 cp "$OUT/star-raptor.gb" "$OUT/code.gb"
 VGB_TITLE=STARRAPTOR python3 "$T/mkrom.py" stitch "$OUT/code.gb" "$GEN" "$OUT/star-raptor.gbc"

@@ -120,9 +120,9 @@ stored routes win in exactly par moves**, the 94 tests of `vly test --target gbc
 frames by an animation phase and a queued write; `evidence/runtime_parity/` in the port's folder). ECHO's frame time is about the same (careless play, world 1: mean 55 lines against 50 before, worst frame 437 against 631; the 92 routes' worst frame 119 lines against 161).
 
 **STAR RAPTOR** (`games/star-raptor/gbc/`, README there) is a hand port of a real-time shooter to the runtime: three stages, three bosses, up to 40 objects on screen, sound effects. The port is **logic-exact**:
-`vly test --target gbc` runs the game's own 13 tests on the ROM and all pass, including the bot's 15,870-frame winning run through all three bosses. It is **not playable at speed**: **22.7 game frames a second**
-(mean frame 213 % of a Game Boy frame), because a runtime `sprite()` call per sprite per frame costs 1,100-3,500 cycles and SDCC's array code costs about 2,000 cycles an enemy per pass. The honest numbers and
-what they mean for a compiler are in that README. The short list:
+`vly test --target gbc` runs the game's own 13 tests on the ROM and all pass, including the bot's 15,870-frame winning run through all three bosses. The first port was **not playable at speed**: **22.7 game frames a second**
+(mean frame 213 % of a Game Boy frame), because a runtime `sprite()` call per sprite per frame costs 1,100-3,500 cycles and SDCC's array code costs about 2,000 cycles an enemy per pass. A second, hand-tuning stage
+(next section) took it to **56.0 game frames a second** with the same logic and the same pictures. The honest numbers and what they mean for a compiler are in that README. The short list:
 
 * A real-time port needs inline OAM writes with static slots (not a call per sprite), byte-typed arrays, and cost reports; the VLY-1 share-to-Game-Boy ratio is **3 times for ECHO and about 20 times for STAR RAPTOR**, so no single factor can predict a port.
 * Recorded input must be counted in **game frames** (`"clock": true`), or a port that runs late desynchronises its bot after seconds. VLY-1's "lower sprite number is in front" costs a re-pack on every show/hide.
@@ -131,7 +131,7 @@ what they mean for a compiler are in that README. The short list:
 ### `vly check --target gbc`: what was added, and what it predicted against what was measured
 
 Added from the list below (each with a test in `test/check-gbc.test.js`): per-state frame cost (`gbc_frame_cost`, using the game's `state` variable), map cells changed per frame (`gbc_cells`), palette entries changed per frame
-(`gbc_palette`), tile art rewritten (`gbc_tile_writes`), sprites that move or change per frame (`gbc_sprite_updates`, new), sprite shape (`gbc_sprite_shape`: odd first tile; `gbc_singles`; `gbc_scanline_16`: objects per line in 8x16 mode with 8x8 sprites counted 16 tall),
+(`gbc_palette`), tile art rewritten (`gbc_tile_writes`), sprites that move or change per frame (`gbc_sprite_updates`, new), a calibrated frame-work estimate from counted operations (`gbc_estimate`, stage 2: see "Making a port fast"), sprite shape (`gbc_sprite_shape`: odd first tile; `gbc_singles`; `gbc_scanline_16`: objects per line in 8x16 mode with 8x8 sprites counted 16 tall),
 the tile budget (`gbc_tile_budget`: slots loaded and tiles numbered 256+), audio (`gbc_audio_volume`: pulse volume changes while sounding; `gbc_audio_triangle`: more than 4 levels; `gbc_audio_noise`), and the window (`gbc_window`).
 Not done: expensive-operation counts per frame (the VM does not count MUL/DIV/MOD per frame), save/ROM split.
 
@@ -151,6 +151,94 @@ Not done: expensive-operation counts per frame (the VM does not count MUL/DIV/MO
 | `gbc_frame_cost` | passes (p95 14.8 % of the VLY-1 budget) | **missed**: p95 was 3.7 Game Boy frames; the per-state threshold cannot see a 20-times ratio, `gbc_sprite_updates` did |
 | `gbc_palette`, `gbc_audio_volume` | 120 frames over 24 entries; 2,589 frames of volume ramps | fades 72,000 cycles a step; sound effects use the hardware envelope |
 | `gbc_cells` | passes (9 frames over 40 cells) | cell queue high-water 37 of 256 in play |
+
+## Making a port fast (stage 2: STAR RAPTOR from 22.7 to 56.0 game frames a second)
+
+Goal of the stage: as close to a stable 60 game frames a second as hand work gets, **without** losing correctness (the game's own 13 tests on the ROM, including the 15,870-frame bot run through three
+bosses, stay green; the 11 compared screens stay pixel-identical after every step), and to learn what a compiler's output has to look like. Result: **56.0 frames a second**, mean frame 106 lines of 154 (69 %),
+**5.1 % of the frames still late** (stage 3: 8.8 %), worst frame 382 lines (2.5 frames; two frames over 2). Not a stable 60. Evidence: `games/star-raptor/gbc/` (`opt_log.tsv`, `measure_full.txt`, `profile.txt`,
+`evidence/`), the hot code in `star_a.s` and `runtime/gbc/vgb_ents.s`, `vgb_gfx_a.s`.
+
+### The steps, with measured gain and what kind of step each is
+
+Each row is the whole recorded bot run on the ROM (15,870 game frames), all columns in `opt_log.tsv`. **M** = mechanical: a compiler could produce it from types and ranges alone. **T** = a template:
+a compiler could emit it if the source has the right shape or annotation (what the shape is, in the next list). **H** = human insight: a data structure or algorithm the source does not state. **B** = changes
+what is observable (it is stated where; the 13 tests and the 11 pictures still hold).
+
+| # | Step | fps | gain | Kind |
+|---|---|---|---|---|
+| 0 | stage 1: a runtime `sprite()` call per sprite per frame, game in C | 22.7 | | |
+| 1 | **entity lists**: things live in arrays of records with a 6-byte header (`on, tile, attr, fl, xb, yb`); one assembly pass writes the OAM objects of every active record in list order | 30.9 | +8.2 | T (needs the record declaration), **B** (when crowded the lists marked THIN are drawn at half rate for 12 frames: flicker instead of the hardware always dropping the same sprites; 1,625 frames of 15,870, against 777 rotation frames before; objects per line over 10 in 0.1 % of video frames, from 1.1 %) |
+| 2 | bullet-vs-enemy test with byte boxes and pointer walking | 32.5 | +1.6 | M (needs value ranges) |
+| 3 | the same test in assembly: boxes built once a frame, then a scan of the bullets | 42.3 | +9.8 | T (a primitive "does any of list A overlap list B"), H (building the boxes once) |
+| 4 | emitter with low-byte positions | 39.7 | -2.6 | a failure: SDCC's code for it was worse than the 16-bit version |
+| 5 | positions kept as **biased bytes** (pixel + 64, saturated) wherever a thing moves; the emitter only does 8-bit compares | 42.0 | +2.3 over 4 | M (strength reduction of a range), but needs the range rule |
+| 6 | `draw_play`, `world_update`, streaks, booms: byte math, tables for tile and palette by type, pointer walking, set-up moved to state entry | 47.2 | +5.2 | M (types, tables, hoisting), H (moving set-up out of the frame) |
+| 7 | box compaction and a y-window early out | 48.7 | +1.5 | H |
+| 8 | enemy bullets in assembly | 50.8 | +2.1 | T (the same loop shape as 3) |
+| 9 | enemy boxes from the byte header | 51.2 | +0.4 | M |
+| 10 | crowd count with the bands in high RAM | 51.9 | +0.7 | H (a data-structure placement) |
+| 11 | sound sweep table built at start (a 32-bit division per effect was a 25,000-cycle spike) | 52.3 | +0.4 | M (loop-invariant, constant folding), fixes the p99 |
+| 12 | HUD without software divisions (75,000 cycles on a score change) | 53.2 | +0.9 | M (division by 10: subtraction table), fixes the worst frames: p99 342 to 247 lines |
+| 14 | `update_enemy` through a record pointer; overlap test written out | 53.6 | +0.4 | M (common subexpressions, inlining) |
+| 15 | the enemy prologue and the ship-overlap test in assembly | 54.5 | +0.9 | T |
+| 16 | 16-bit modulo by a byte in assembly (shift and subtract) | 55.0 | +0.5 | M (a better library routine) |
+| 17 | xorshift32 on four bytes in assembly | 55.0 | 0 | M, no gain here: kept |
+| 18 | HUD redraws only the fields that changed (a cell write costs about 1,000 cycles even when it changes nothing) | 55.6 | +0.6 | T (dirty fields) |
+| 19 | the fade step in assembly (runtime: 72,000 to 28,500 cycles) | 56.0 | +0.4 | M (a library routine), fixes the frame drops in every fade |
+
+What was **not** done: static OAM slots (VLY-1 can need 54 objects against the hardware's 40, so a fixed slot per sprite cannot stand for the priority cut; the builder compacts in the same pass), dirty bits for
+objects (rewriting an object costs about what testing it would), spreading work over frames (the game is frame-exact: moving logic changes the bot's outcome; only presentation work could move and the HUD is
+already incremental), moving cold code into a second code bank (see below).
+
+**What exact sprite priority costs.** With the stage-1 allocator, keeping "lower sprite number is in front" cost about 20 % (17.1 against 20.5 game frames a second). With entity lists it costs nothing
+(list order is the priority; each list covers a range of VLY-1 sprite numbers), but the lists have to be ranges: a game that interleaves numbers between lists cannot use it as is.
+
+**Code banking.** `bank_call(bank, fn)` (runtime, bank 0) maps a bank at 0x4000, calls, and maps bank 1 back: **260 cycles a call, 170 more than a plain call** (`runtime/gbc/bench`). A cold function (title, cards, ending,
+pause) costs that once per use. No code was moved: STAR RAPTOR's code is 31.0 KB of the 32.6 KB banks 0-1 hold, and the one time the limit bit was the timing build.
+
+### Profiling a port: what to trust
+
+* **Program-counter sampling from the emulator is wrong** for a frame loop (it aliased onto the first function of each frame: "hit_boxes 24-35 %" was an artefact).
+* **A hook per call inflates** short functions (the builder showed 50,000 cycles against 24,000 measured).
+* **In-ROM timers on the DIV register are right** (256-cycle ticks; compile them in only for the profile, they cost 1,500 cycles a frame) **but wrap at 65,536 cycles**: the HUD read "8,000 cycles" until a line
+  marker (`rLY` at points of the frame) showed 75,000. Look at the worst frames, not only the means: the five costs that mattered most (HUD, a 32-bit division, the fade, `%`, `sprite()`) were each 25-75 % of a frame on the frames
+  where they ran, and invisible in an average.
+* Micro-benchmarks in a bench ROM (`runtime/gbc/bench`) are reliable and cheap; use them to price a runtime call before building around it.
+
+### Answers for the compiler stage
+
+**(a) What is mechanical, what needs insight, what changes behaviour.** Mechanical (about 9.5 of the 33.3 frames a second won, counting step 6 as mechanical): byte typing from ranges, record pointers instead of indexed arrays, common-subexpression and
+hoisting, constant tables for division and sweep set-up, a shift-and-subtract `%` and `/` by bytes, inline 32-bit logic, a table-driven fade. Template (about 21.6): a record-list OAM emitter, a "does any of A overlap B"
+primitive, per-field dirty redraw, a prologue for "move, count, cull". Human insight (about 2.2, but they decide what the templates are): building boxes once per frame, the y window, putting the crowd bands in
+high RAM. Behaviour-changing, and so needing a rule: the crowd policy (rotate vs half rate), the 40-object cut order, saturating positions to a byte (exact inside the range, a defined clamp outside it), and anything
+that spreads work over frames.
+
+**(b) The smallest set of source rules and annotations that makes a game port-friendly.**
+1. **Things in arrays of records**, one array per priority class, with `on`, a position, a tile and an attribute as plain fields; sprite numbers as `base + i` per array (so list order is VLY-1's order).
+2. **Value ranges**: positions as 0-255 pixels (or "within -64..191") and counters, timers and coordinates declared as bytes; no `int` where a byte does. The compiler infers what it can; the annotation is for the rest.
+3. **A collision primitive** (`any_overlap(list_a, list_b, box)`) instead of two nested loops with a hand-written test.
+4. **No `/`, `%` or 32-bit arithmetic in per-frame code** except by constants the compiler can strength-reduce; timers as down-counters.
+5. **Redraw on change only**: text and HUD drawn from a "dirty" flag, never per frame; fades through the runtime's shadow palettes.
+6. **A frame budget** (`@budget(lines)`): the compiler or `vly check` reports the estimated frame cost against it.
+7. **Frame-counted tests** (`"clock": true`): recorded input counted in game frames, so a port that runs late is still testable.
+
+**(c) The achievable ceiling.** Best measured: **56.0 frames a second** (mean frame 69 %, 5.1 % late frames, stage 3 8.8 %), after about 20 hand steps. What a compiler that does all the **M** steps and the **T**
+templates would emit is, by the table, close to the same code (the T steps are the same loops); the hand steps that a compiler would miss are the **H** ones and are worth about 2 frames a second here. A perfect
+compiler plausibly reaches about **55-58** (an estimate, not a measurement); a compiler that only does the mechanical steps (typing, tables, record pointers, no templates) reaches about **32** (steps 2, 5, 6, 9, 11, 12, 14, 16, 17, 19); one with templates
+but no typing about **44** (the templates' gains do not add up exactly: some need the typing). The remaining cost is the object build (14,000 cycles for 20 objects over 60 records plus 3,900 for the crowd count, 37 % of a mean frame) and the game's own per-enemy logic
+(boss scripts in 16-bit C), neither of which is mechanical to shrink further. **A real-time sprite-heavy game is playable through a compiler**: 56 frames a second with 5 % frames one frame late is a game that
+runs about 6 % slow with an occasional hitch, and with the same logic and pictures. A stable 60 for this game would need the object build and the boss logic in assembly too (an estimate: about 10 % less frame time; not tried) and was not reached.
+Without the entity-list shape and byte typing the same game runs at 22.7: **the source shape decides it**, so the rules in (b) belong in the language, not in a hope that the optimiser will find them.
+
+**(d) The predictor.** `vly check --target gbc` now reports `gbc_estimate`: frame work in lines of 154 for a first port (runtime `sprite()` calls, game logic in C) and for a tuned port, from the **counted operations** of
+the VLY-1 run: cycles = base + (sprites that move or change in the frame) x per sprite + (palette entries that change) x per entry. Fitted per frame on STAR RAPTOR's bot run (15,870 frames, same input on VLY-1
+and ROM, the ROM's own line counter as truth; `games/star-raptor/gbc/tools/calibrate.py`, `evidence/calibration.txt`): first port base 10,950, per sprite 9,930, per palette entry 5,140; tuned port
+16,440, 2,300, 4,550. Error: per frame correlation 0.85 (first port) and 0.82 (tuned); mean frame 327.5 predicted against 327.5 measured (fit) and **-1.3 % when fitted on the first half and tested on the second**
+(tuned: +2.1 %); p95 481 against 575 and p99 590 against 740 (the tail is underestimated by about 20 %); late-frame share 97.5 % against 97.3 % (first port), 2.8 % against 5.4 % (tuned); mean absolute error per frame
+11-12 % of the mean. **On ECHO, which is not in the fit:** predicted mean 57.4 lines against 55.2 measured (+4 %), p50 24 against 25, p99 610 against 373 (the tail over-predicted: palette fades during screen
+changes, which the ROM does with the screen off), late share 5.9 % against 4.9 %. What failed: any term in the VLY-1 cycle count of the frame (the Game Boy to VLY-1 ratio was 3 for ECHO and about 20 for STAR RAPTOR, so a fit on it
+over-predicted ECHO by 100 %); counted operations carry across, a cycle ratio does not. Two games is a small calibration: treat the coefficients as the second digit of a guess, and the tuned-port figures as a lower bound.
 
 ## Add these to `vly check --target gbc` (the list as proposed after ECHO; see above for what was built)
 

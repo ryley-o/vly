@@ -19,7 +19,14 @@ START = lambda: [(S['tick'], 0, 2), (S['fading'], 2, 2), (S['fade_lvl'], 4, 2), 
 for name, n in points:
     v = os.path.join(out, f'vly_{name}.png'); g = os.path.join(out, f'gb_{name}.png')
     subprocess.run(['node', os.path.join(VLY, 'cli', 'vly.js'), 'run', cart, '--frames', str(n), '--input-file', inp, '--screenshot', v, '--scale', '3'], check=True, capture_output=True)
-    e = Emu(rom, boot=260); e.play_clock(S, masks, n, None, None, START()); e.screenshot(g); e.close()
+    e = Emu(rom, boot=260); v0 = [None]
+    def at(k):
+        if k == n - 1: v0[0] = e.read(S['vbl_count'])                     # game frame n has just finished
+    e.play_clock(S, masks, n, at, None, START())
+    for _ in range(6):                                                    # the picture of game frame n is on the screen once the next VBlank has sent the shadow OAM, map writes and palettes out
+        if e.read(S['vbl_count']) != v0[0]: break
+        e.tick(1)
+    e.screenshot(g); e.close()
     A, B = Image.open(v).convert('RGB'), Image.open(g).convert('RGB')
     W = Image.new('RGB', (A.width + B.width + 30, A.height + 36), (40, 40, 40)); W.paste(A, (10, 26)); W.paste(B, (A.width + 20, 26))
     d = ImageDraw.Draw(W); d.text((12, 8), f'VLY-1  game frame {n} ({name})', fill=(255, 255, 255)); d.text((A.width + 22, 8), 'Game Boy Color (PyBoy)', fill=(255, 255, 255)); W.save(os.path.join(out, f'side_{name}.png'))

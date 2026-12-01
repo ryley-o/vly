@@ -4,6 +4,7 @@
 volatile u8 bench_id;
 #define K 40
 extern u8 spr[]; extern const void *eb_s; extern u8 eb_slot; extern void emit_dispatch(void);
+static void nop_f(void) {}
 static void ops(u8 id) {
     u8 k, i; static u8 phase; u16 v;
     phase++;
@@ -29,6 +30,8 @@ static void ops(u8 id) {
     case 19: sprite_fixed(25); for (k = 0; k < 25; k++) sprite(k, (k % 5) * 30, 2 + (k / 5) * 28, 100, SPR_16X16); break;       // the same, all fixed (no rotation, but the layout is rebuilt every frame: crowded)
     case 20: sprite(0, 40, 40, 2, SPR_16X16); for (k = 0; k < 20; k++) { eb_s = spr; eb_slot = k + 2; emit_dispatch(); } break;     // emit_dispatch alone, 16x16, x20
     case 21: sprite_fixed(1 + (phase & 1)); for (k = 0; k < 20; k++) sprite(k, (k & 3) * 36, 2 + (k >> 2) * 28, 100, SPR_16X16); break;   // 20 sprites, layout rebuilt every frame (no crowding)
+    case 22: for (k = 0; k < K; k++) nop_f(); break;                                                                          // 40 plain calls of an empty function
+    case 23: for (k = 0; k < K; k++) bank_call(1, nop_f); break;                                                              // 40 calls through the banking trampoline
     default: break;
     }
 }

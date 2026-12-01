@@ -96,6 +96,8 @@ static u16 src_bg[32], src_obj[32];
 u8 pal_dirty;
 u8 fade_level = 4;
 static u8 fade_target = 4, fade_wait, fade_speed = 6;
+const u16 *fd_src; u16 *fd_dst; u8 fd_lv;
+extern void fade_arr(void);                    // (assembly, vgb_gfx_a.s) a fade step rescales 64 colours: 72,000 cycles in C, about 28,000 in assembly
 static u16 fade_scale(u16 c, u8 lv) {
     u8 r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
     if (lv >= 4) return c;
@@ -115,9 +117,10 @@ void obj_pals(const u16 *colours, u8 first, u8 count) {
 void bg_pal(u8 p, u16 c0, u16 c1, u16 c2, u16 c3) { u16 c[4]; c[0] = c0; c[1] = c1; c[2] = c2; c[3] = c3; bg_pals(c, p * 4, 4); }
 void obj_pal(u8 p, u16 c0, u16 c1, u16 c2, u16 c3) { u16 c[4]; c[0] = c0; c[1] = c1; c[2] = c2; c[3] = c3; obj_pals(c, p * 4, 4); }
 static void fade_apply(u8 lv) {
-    u8 i;
     fade_level = lv;
-    for (i = 0; i < 32; i++) { pal_bg[i] = fade_scale(src_bg[i], lv); pal_obj[i] = fade_scale(src_obj[i], lv); }
+    fd_lv = lv > 4 ? 4 : lv;
+    fd_src = src_bg; fd_dst = pal_bg; fade_arr();
+    fd_src = src_obj; fd_dst = pal_obj; fade_arr();
     pal_dirty = 3;
 }
 void fade_set(u8 level) { fade_apply(level); fade_target = level; }

@@ -200,7 +200,7 @@ export function gbcTileUse(mem) {
  * pulse note cannot be made on the Game Boy without restarting it) and the window.
  */
 export function gbcCollector(stateAddr) {
-  const t = { frames: 0, cells: [], pal: [], tileChanges: [], sprMoved: [], byState: new Map(), vol: [0, 0, 0, 0], volLevels: [new Set(), new Set(), new Set(), new Set()], noise: { min: Infinity, max: 0 }, window: { frames: 0, wx: new Set(), wy: new Set() } };
+  const t = { frames: 0, rows: [], cells: [], pal: [], tileChanges: [], sprMoved: [], byState: new Map(), vol: [0, 0, 0, 0], volLevels: [new Set(), new Set(), new Set(), new Set()], noise: { min: Infinity, max: 0 }, window: { frames: 0, wx: new Set(), wy: new Set() } };
   const forScenario = () => {
     let prevMaps = null, prevPal = null, prevTiles = null, prevAudio = null, prevOam = null;
     return (m) => {
@@ -222,6 +222,16 @@ export function gbcCollector(stateAddr) {
       }
       // sprites that moved or changed look this frame (each is a sprite() call that does work on the Game Boy: 2,500-3,500 cycles through the runtime)
       const oam = mem.slice(C.OAM, C.OAM + C.OAM_COUNT * 8);
+      const row = { cyc: m.lastCycles, moved: 0, vis: 0, cells: 0, pal: 0, tiles: 0 };
+      t.rows.push(row);
+      if (prevMaps) { row.cells = t.cells[t.cells.length - 1]; row.pal = t.pal[t.pal.length - 1]; row.tiles = t.tileChanges[t.tileChanges.length - 1]; }
+      if (mem[C.LCDC] & C.LCDC_OBJ) {
+        for (let i = 0; i < C.OAM_COUNT; i++) {                                              // sprites on screen
+          const o = C.OAM + i * 8;
+          const x = ((mem[o] | (mem[o + 1] << 8)) << 16) >> 16, y = ((mem[o + 2] | (mem[o + 3] << 8)) << 16) >> 16;
+          if (x < 160 && y < 144 && x > -32 && y > -32) row.vis++;
+        }
+      }
       if (prevOam && (mem[C.LCDC] & C.LCDC_OBJ)) {
         let moved = 0;
         for (let i = 0; i < C.OAM_COUNT; i++) {
@@ -233,7 +243,7 @@ export function gbcCollector(stateAddr) {
           const on = (a, b) => a < 160 && b < 144 && a > -32 && b > -32;                       // changes wholly off screen cost nothing
           if (on(x, y) || on(px, py)) moved++;
         }
-        t.sprMoved.push(moved);
+        t.sprMoved.push(moved); row.moved = moved;
       }
       prevOam = oam;
       prevMaps = maps; prevPal = pal; prevTiles = tiles;
@@ -255,6 +265,31 @@ export function gbcCollector(stateAddr) {
   return { t, forScenario };
 }
 
+
+/**
+ * A calibrated estimate of the Game Boy work per frame from what the VLY-1 run shows: the fixed cost of a frame, the sprites that move or change in it (each is a sprite()
+ * call plus the game's own work on that thing) and the palette entries that change (a fade or flash: colour RAM is rewritten from a shadow copy). Cycles per frame:
+ *   cycles = base + moved * perSprite + pal * perPalette        (a Game Boy frame is 70,224 cycles; "lines" are 456 cycles, 154 to a frame)
+ * Fitted by least squares per frame on STAR RAPTOR's recorded bot run (15,870 game frames, the same input on VLY-1 and on the ROM, the ROM's own line counter as truth):
+ *   naive: the first port (runtime sprite() calls, game logic in C):   r = 0.845 per frame, mean error 0% (fitted), p99 590 lines against 740 measured, 97.5% late against 97.3%
+ *   tuned: the hand-tuned port (entity lists, assembly hot loops):      r = 0.818 per frame, mean error 0% (fitted), p99 177 against 197, 2.8% late against 5.4%
+ * Tested on ECHO (not in the fit; careless play, world 1; the ROM measured mean 55.2 lines, p50 25, p99 373, 4.9% late): naive predicted mean 57.4 (+4%), p50 24, p99 610, 5.9% late.
+ * The VLY-1 cycle count of a frame is NOT used: the ratio of Game Boy work to VLY-1 cycles was 3x for ECHO and 20x for STAR RAPTOR, so any fit on it failed on the other game
+ * (it over-predicted ECHO by 100%); the counted operations carry across.
+ */
+export const GBC_COST = {
+  naive: { base: 10950, perSprite: 9930, perPalette: 5140 },
+  tuned: { base: 16440, perSprite: 2300, perPalette: 4550 },
+};
+/** Estimated Game Boy frame work, in lines of 154 (456 cycles), for the per-frame rows of gbcCollector: mean, p50, p95, p99, max and the share of frames over one frame. */
+export function gbcEstimate(rows, style = 'naive') {
+  const k = GBC_COST[style];
+  const est = rows.map((r) => (k.base + r.moved * k.perSprite + r.pal * k.perPalette) / 456).sort((a, b) => a - b);
+  if (!est.length) return { n: 0, mean: 0, p50: 0, p95: 0, p99: 0, max: 0, late: 0 };
+  const at = (f) => est[Math.min(est.length - 1, Math.floor(est.length * f))];
+  return { n: est.length, mean: est.reduce((a, b) => a + b, 0) / est.length, p50: at(0.5), p95: at(0.95), p99: at(0.99), max: est[est.length - 1], late: est.filter((x) => x > 154).length / est.length };
+}
+
 const pct = (a, f) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(b.length * f))] : 0; };
 /** The per-frame Game Boy checks (what ECHO and STAR RAPTOR showed a plain budget number hides): see docs ref-gameboy. */
 function gbcFrameChecks(add, t, gbc, o) {
@@ -267,6 +302,14 @@ function gbcFrameChecks(add, t, gbc, o) {
   const heavyFew = rows.filter((r) => r.n < 60 && r.over30 > 0);
   if (heavy.length) add('gbc_frame_cost', 'warn', `${heavy.length === 1 ? 'a' : heavy.length} ${named ? 'state' : 'frame mix'} costs more than 30% of the VLY-1 budget on 1 frame in 20 or more: ${heavy.map(line).join('; ')}`, 'The ratio of a Game Boy frame to the VLY-1 share is not constant: 3 times for ECHO (little work a frame), and about 20 times for the shooter STAR RAPTOR (a median VLY-1 frame of 9.6% of the budget took 2 Game Boy frames: many moving sprites, array code). 30% here is more than one Game Boy frame either way. Do less per frame in that state (update only what changed, compute once, fewer sprites moving each frame), or plan to spread it; see also gbc_sprite_updates.');
   else add('gbc_frame_cost', 'pass', `frame cost by ${named ? 'state' : 'the whole run'}: ${rows.slice(0, 4).map(line).join('; ')}${heavyFew.length ? ` (short states over 30%: ${heavyFew.map((r) => `state ${r.st} x${r.over30}`).join(', ')}: screen changes can be drawn with the screen off)` : ''}`);
+  // 1b. the calibrated per-frame estimate (see GBC_COST): what a first port and a tuned port would spend, from the sprites that move and the palette entries that change
+  if (t.rows && t.rows.length >= 30) {
+    const nv = gbcEstimate(t.rows, 'naive'), tu = gbcEstimate(t.rows, 'tuned');
+    const f = (e) => `mean ${Math.round(e.mean)} lines of 154, p95 ${Math.round(e.p95)}, worst ${Math.round(e.max)}, ${Math.round(100 * e.late)}% of frames over a frame`;
+    const msg = `estimated Game Boy frame work (calibrated on STAR RAPTOR, 15% typical error per frame): a first port with runtime sprite() calls and C logic: ${f(nv)}; a tuned port (entity lists, assembly hot loops): ${f(tu)}`;
+    if (nv.p95 > 154) add('gbc_estimate', 'warn', msg, 'A line is 456 cycles and a frame is 154 lines: over 154 the game runs below 60 frames a second. Measured on STAR RAPTOR: the first port ran at 22.7 frames a second and the hand-tuned one (about 20 optimisation steps) at 55.6. Fewer sprites changing per frame, fewer palette changes (flashes and fades), or plan for the tuned port style (see docs ref-gameboy: Making a port fast).');
+    else add('gbc_estimate', 'pass', msg);
+  }
   // 2. VRAM writes per frame: cells, palette entries, tiles
   const c40 = t.cells.filter((x) => x > 40).length, c200 = t.cells.filter((x) => x > 200).length, cmax = Math.max(0, ...t.cells);
   if (c40 > 0.01 * t.cells.length && c40 >= 5) add('gbc_cells', 'warn', `${c40} frames (${Math.round(100 * c40 / t.cells.length)}%) changed more than 40 map cells (the most: ${cmax}; ${c200} frames over 200): the Game Boy writes about 40 cells in a VBlank with the screen on and the rest wait or need the screen off`, 'Draw big changes with the screen off (a screen change is invisible under a fade), spread a redraw over several frames, or change only the cells that differ. clear_bg() and redrawing a whole HUD every frame are the usual causes.');

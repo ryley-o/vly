@@ -3,7 +3,8 @@
 #include "vgb.h"
 volatile u8 script, go;
 u8 f;
-u8 r_seen, r_btnp_seen, r_bank_ok, r_save8; u16 r_cell, r_text, r_save16, r_rand1, r_rand2, r_get_prio, r_pal_full, r_pal_half;
+extern u16 pal_obj[32];
+u8 r_seen, r_btnp_seen, r_bank_ok, r_save8; u16 r_cell, r_text, r_save16, r_rand1, r_rand2, r_get_prio, r_pal_full, r_pal_half, r_m4, r_m3, r_m2, r_m1, r_m0, r_o3;
 u8 r_len, r_frames_ok, r_dropped, r_used; u16 r_font_base;
 extern u16 pal_bg[32];
 static void scenario(void) {
@@ -51,6 +52,8 @@ void game_init(void) {
     c[0] = rgb(15, 15, 15); c[1] = 0; c[2] = 0; c[3] = 0; bg_pals(c, 4, 4);
     r_pal_full = pal_bg[4];
     fade_set(2); r_pal_half = pal_bg[4]; fade_set(4);
+    c[0] = (29u << 10) | (19u << 5) | 7u; obj_pals(c, 8, 1); bg_pals(c, 8, 1);                   // a colour with three different channels, through every fade level (the assembly rescales 64 colours a step)
+    r_m4 = pal_bg[8]; fade_set(3); r_m3 = pal_bg[8]; r_o3 = pal_obj[8]; fade_set(2); r_m2 = pal_bg[8]; fade_set(1); r_m1 = pal_bg[8]; fade_set(0); r_m0 = pal_bg[8]; fade_set(4);
     lcd(LCD_BG | LCD_OBJ);
     screen_on();
 }

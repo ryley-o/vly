@@ -7,6 +7,7 @@ u8 audio_hold[4];
 static u8 cur_wave_lvl;
 static u8 st_on[4], st_vol[4], st_duty[4]; static u16 st_hz[4];       // what tone() last started, to tell a new note from the same one
 
+void sfx_tab_init(void);
 void snd_init(void) {
     u8 i;
     rNR52 = 0x80; rNR50 = 0x66; rNR51 = 0xFF; rNR10 = 0;            // no frequency sweep on pulse 1 (the boot state may have one set, which silences high notes)
@@ -17,6 +18,7 @@ void snd_init(void) {
         WAVE_RAM[i] = (a << 4) | b;
     }
     rNR30 = 0x80;
+    sfx_tab_init();
 }
 // 131072 / hz and 65536 / hz in 16-bit arithmetic only (a 32-bit division costs thousands of cycles on the Game Boy's CPU): 65536 = q*hz + r + 1
 static u16 pulse_x(u16 hz) { u16 q, r, d; if (!hz) hz = 1; q = 65535u / hz; r = 65535u - q * hz; d = 2 * q + (2 * (r + 1)) / hz; return d > 2047 ? 0 : 2048 - d; }
@@ -74,15 +76,23 @@ static const u16 sfx_tab[20][7] = {
 static const u8 sfx_start[12] = {0, 1, 2, 4, 5, 9, 10, 11, 12, 13, 14, 16};
 static const u8 sfx_count[12] = {1, 1, 2, 1, 4, 1, 1, 1, 1, 1, 2, 4};
 static u8 sfx_on, sfx_seg, sfx_end, sfx_chan, sfx_duty; static i16 sfx_left, sfx_len, sfx_h0, sfx_h1; static i32 sfx_acc, sfx_dh;
+static i32 sfx_dh_t[20]; static u8 sfx_p_t[20];      // per segment, worked out once (sfx_tab_init, from snd_init): a 32-bit division costs about 10,000 cycles, which showed as a 25,000 cycle spike on the frame an effect starts
+void sfx_tab_init(void) {
+    u8 k;
+    for (k = 0; k < 20; k++) {
+        const u16 *r = sfx_tab[k];
+        i16 steps = (i16)r[3] - (i16)r[4], len = (i16)r[5]; u8 p = 0;
+        sfx_dh_t[k] = (((i32)(i16)r[2] - (i16)r[1]) * 256L) / len;
+        if (steps > 0) { p = (u8)(((i16)len * 16) / (steps * 15)); if (p < 1) p = 1; if (p > 7) p = 7; }
+        sfx_p_t[k] = p;
+    }
+}
 static void sfx_begin(void) {
     const u16 *r = sfx_tab[sfx_seg];
-    i16 steps; u8 p = 0;
     sfx_chan = r[0]; sfx_h0 = r[1]; sfx_h1 = r[2]; sfx_len = r[5]; sfx_duty = r[6]; sfx_left = sfx_len;
-    sfx_acc = 0; sfx_dh = (((i32)sfx_h1 - sfx_h0) * 256L) / sfx_len;      // the sweep is a running sum from here on (one division per segment)
+    sfx_acc = 0; sfx_dh = sfx_dh_t[sfx_seg];
     audio_hold[sfx_chan] = sfx_len + 2;
-    steps = (i16)r[3] - (i16)r[4];
-    if (steps > 0) { p = (u8)(((i16)sfx_len * 16) / (steps * 15)); if (p < 1) p = 1; if (p > 7) p = 7; }          // hardware envelope period that ends near the segment's end
-    tone_env(sfx_chan, sfx_h0, r[3], sfx_duty, p);
+    tone_env(sfx_chan, sfx_h0, r[3], sfx_duty, sfx_p_t[sfx_seg]);
 }
 static u8 sfx_tn[4];
 void sfx_tone(u8 ch, u16 hz, u8 vol, u8 duty, u8 frames) { audio_hold[ch] = frames; sfx_tn[ch] = 1; tone(ch, hz, vol, duty); }

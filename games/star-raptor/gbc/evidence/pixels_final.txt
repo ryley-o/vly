@@ -1,0 +1,12 @@
+card.png                    0 of 23040 pixels differ
+stage1_boss.png             0 of 23040 pixels differ
+stage1_mid.png              0 of 23040 pixels differ
+stage1_rocks.png            0 of 23040 pixels differ
+stage1_start.png            0 of 23040 pixels differ
+stage2_boss.png             0 of 23040 pixels differ
+stage2_mid.png              0 of 23040 pixels differ
+stage3_boss.png             0 of 23040 pixels differ
+stage3_mid.png              0 of 23040 pixels differ
+title.png                   0 of 23040 pixels differ
+win.png                     0 of 23040 pixels differ
+total 0

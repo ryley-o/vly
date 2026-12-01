@@ -125,7 +125,7 @@ class Emu:
                 cnt[ln] += 1
         return cnt
 
-    def play_clock(self, syms, buttons, n, per_frame=None, per_tick=None, pokes=()):
+    def play_clock(self, syms, buttons, n, per_frame=None, per_tick=None, pokes=(), on_begin=None):
         """Play `n` GAME frames of a ROM built on the VLY-1 runtime, pressing buttons[k] (VLY-1 bits) for game frame k exactly (the way `vly test --target gbc` does with "clock": true).
         syms: the symbol map ({name: address}). per_frame(k) is called between game frames k and k+1 (after frame k), per_tick() after every video frame. Returns the video frames used."""
         fa, sa = syms['vgb_frames'], syms['vgb_started']
@@ -137,6 +137,7 @@ class Emu:
         def begin(_):
             k = self.read(sa, 2)
             self.write(syms['vgb_pad_val'], buttons[k] if k < len(buttons) else 0)
+            if on_begin: on_begin(k)
         def end(_):
             k = (self.read(fa, 2) - 1) & 0xFFFF
             if k == done[0]:

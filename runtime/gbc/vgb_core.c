@@ -3,7 +3,7 @@
 #include "vgb.h"
 
 volatile u8 vbl_count;
-volatile u16 vgb_lines, vgb_maxlines, vgb_frames, vgb_started;
+volatile u16 vgb_lines, vgb_maxlines, vgb_frames, vgb_started; volatile u8 vgb_v0;
 volatile u8 vgb_drops, vgb_lcdoff;
 u8 vgb_screen_off_seen;
 u8 vgb_flush_last, vgb_flush_max;          // clock cost of the sprite allocator's last / worst flush, in units of 256 cycles (DIV ticks)
@@ -15,6 +15,9 @@ void rom_copy(u8 bank, u16 src, u8 *dst, u16 n) {          // copy n bytes from 
     while (n--) *dst++ = *s++;
     ROM_BANK = 1;
 }
+// bank_call: run a function that lives in another ROM bank (cold code: the title, cards, ending ... that does not fit the 32 KB of banks 0-1). The trampoline sits in bank 0 (this file is linked right after crt0),
+// maps the bank at 0x4000, calls, and maps bank 1 (the code window) back. The called function must not return into bank-1 code with the window changed: it only calls bank 0 / its own bank.
+void bank_call(u8 bank, void (*fn)(void)) { ROM_BANK = bank; fn(); ROM_BANK = 1; }
 u8 bank_peek8(u8 bank, u16 addr) { u8 v; ROM_BANK = bank; v = *(const u8 *)addr; ROM_BANK = 1; return v; }
 u16 bank_peek(u8 bank, u16 addr) { u16 v; ROM_BANK = bank; v = *(const u8 *)addr; v |= (u16)*(const u8 *)(addr + 1) << 8; ROM_BANK = 1; return v; }
 void blob_get(u8 bank, u16 base, u8 i, u8 *dst, u16 maxn) {
@@ -103,7 +106,7 @@ void main(void) {
         vgb_frame_begin();
         joy_update();
         vgb_started++;
-        vgb_screen_off_seen = 0; v0 = vbl_count;
+        vgb_screen_off_seen = 0; v0 = vbl_count; vgb_v0 = v0;
         game_frame();
         { u8 d0 = rDIV, d; sprite_flush(); d = rDIV - d0; vgb_flush_last = d; if (d > vgb_flush_max) vgb_flush_max = d; }
         ly = rLY;

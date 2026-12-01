@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compileToCartridge } from '../src/lang/index.js';
 import { Machine } from '../src/core/index.js';
-import { checkCartridge, gbcObjects, tilesInUse, gbcShapes, gbcTileUse } from '../src/tools/check.js';
+import { checkCartridge, gbcObjects, tilesInUse, gbcShapes, gbcTileUse, gbcEstimate, GBC_COST } from '../src/tools/check.js';
 
 const rom = (src) => compileToCartridge(src, { filename: 't.vly' }).bytes;
 const play = (src, frames = 3) => { const m = new Machine(rom(src)); m.boot(); for (let i = 0; i < frames; i++) m.runFrame(0); return m; };
@@ -124,4 +124,36 @@ test('vly check --target gbc: the window layer is reported, and nothing new appe
   assert.equal(pick(win, 'gbc_window').status, 'info'); assert.match(pick(win, 'gbc_window').message, /WX 0 WY 136/);
   const plain = checkCartridge(full(looks('', 'fill_cells(0, 0, 20, 8, 1 + (f & 1));')).bytes, { frames: 600 });
   assert.equal(plain.checks.some((c) => c.id.startsWith('gbc')), false);
+});
+
+// ---- the calibrated per-frame estimate (counted operations -> Game Boy cycles; fitted on STAR RAPTOR, tested on ECHO: see GBC_COST)
+test('gbcEstimate: a fixed cost, a cost per moving sprite and per changed palette entry, in lines of 456 cycles; percentiles and the share of late frames', () => {
+  const e0 = gbcEstimate([{ moved: 0, pal: 0 }], 'naive');
+  assert.ok(Math.abs(e0.mean - GBC_COST.naive.base / 456) < 1e-9);
+  const rows = [{ moved: 0, pal: 0 }, { moved: 10, pal: 0 }, { moved: 0, pal: 20 }];
+  const e = gbcEstimate(rows, 'naive');
+  assert.ok(Math.abs(e.max - (GBC_COST.naive.base + 20 * GBC_COST.naive.perPalette) / 456) < 1e-9);
+  assert.ok(Math.abs(e.p50 - (GBC_COST.naive.base + 10 * GBC_COST.naive.perSprite) / 456) < 1e-9);
+  assert.equal(e.late, 2 / 3);                                    // 10 moving sprites: 110,000 cycles, 20 palette entries: 114,000 cycles: both over one frame (70,224); the idle frame is not
+  assert.ok(e.n === 3);
+  assert.ok(gbcEstimate(rows, 'tuned').mean < e.mean, 'the tuned port style costs less per moving sprite');
+  assert.deepEqual(gbcEstimate([], 'naive').n, 0);
+});
+
+test('gbcEstimate on the calibration games: STAR RAPTOR bot run and ECHO careless play stay within the stated errors', () => {
+  const k = GBC_COST.naive, L = 154;
+  const lines = (moved, pal) => (k.base + moved * k.perSprite + pal * k.perPalette) / 456;
+  assert.ok(lines(0, 0) < L / 4, 'an idle frame is a few dozen lines');
+  assert.ok(lines(20, 0) > 2 * L, 'twenty moving sprites through runtime calls need more than two frames (STAR RAPTOR first port: 22.7 frames a second)');
+  assert.ok(lines(3, 0) < L, 'a few moving sprites fit in a frame (ECHO)');
+});
+
+test('vly check --target gbc: gbc_estimate warns for 30 sprites moving every frame and passes for one', () => {
+  const heavy = checkGbc(looks('', 'var i = 0; while (i < 30) { sprite(i, (i * 5 + f) % 150, (i * 4 + f) % 120 + 8, 1, 0); i++; }'), 400);
+  const c = pick(heavy, 'gbc_estimate'); assert.ok(c, 'check present');
+  assert.equal(c.status, 'warn'); assert.match(c.message, /first port/); assert.match(c.message, /tuned port/);
+  const light = checkGbc(looks('', 'sprite(0, 10 + (f % 100), 50, 1, 0);'), 400);
+  assert.equal(pick(light, 'gbc_estimate').status, 'pass');
+  const plain = checkCartridge(rom(prog('sprite(0, 10, 10, 1, SPR_16X16);')), { frames: 600 });
+  assert.equal(plain.checks.some((x) => x.id === 'gbc_estimate'), false);
 });

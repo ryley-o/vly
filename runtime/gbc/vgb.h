@@ -138,6 +138,18 @@ extern u8 vgb_line_peak;                  // most objects touching one 8-line ba
 extern u16 vgb_flicker_frames;            // frames so far that rotated
 extern u8 vgb_peak_objs;                  // most objects used in any flush
 
+// ---------------------------------------------------------------- entity lists: the fast way to draw many sprites (vgb_ents.c / vgb_ents.s)
+// The game keeps things in arrays of fixed-size records that start with { u8 on, tile, attr, fl, xb, yb; } (xb, yb = pixel position + 64, saturated to a byte); one EntList per array, in priority order (first = in front).
+// ents_build() writes the objects of all records with on != 0 straight into shadow OAM (a few hundred cycles per record, against 1,100-5,000 for sprite()); flags:
+#define ENT_THIN 2                        // may be drawn at half rate, alternating, when the objects crowd (some scanline could have more than 10)
+typedef struct { u8 n, flags, stride, pad; const void *base; } EntList;
+void ents_init(const EntList *lists, u8 n);
+void ents_build(void);                    // do not mix with sprite() in the same screen state: both write shadow OAM
+void ents_frame_end(void);                // after ents_build(): the crowding decision for the next frame
+extern u8 ent_max3, vgb_ent_used;
+#define ent_pp(p) ((p) < -64 ? 0 : (p) > 191 ? 255 : (u8)((p) + 64))
+extern u16 vgb_ent_thin_frames;
+
 // ---------------------------------------------------------------- palettes (shown through a fade level, std/fade style)
 void bg_pal(u8 p, u16 c0, u16 c1, u16 c2, u16 c3);          // palette p (0-7), colours rgb(r,g,b) or RGB5(); shown at the current fade level
 void obj_pal(u8 p, u16 c0, u16 c1, u16 c2, u16 c3);         // colour 0 is transparent
@@ -213,6 +225,7 @@ void sram_on(void); void sram_off(void);  // bulk access: sram_on(); ... SRAM[i]
 // ---------------------------------------------------------------- banked ROM
 // Code lives in banks 0-1 (bank 1 stays mapped at 0x4000); data banks 2.. are only read through these (which sit in bank 0).
 void rom_copy(u8 bank, u16 src, u8 *dst, u16 n);
+void bank_call(u8 bank, void (*fn)(void));   // call fn, which lives in ROM bank `bank` (window 0x4000): the code-banking trampoline, about 170 cycles over a plain call
 u8 bank_peek8(u8 bank, u16 addr);
 u16 bank_peek(u8 bank, u16 addr);
 void blob_get(u8 bank, u16 base, u8 i, u8 *dst, u16 maxn);   // record i of an "offsets + records" blob: u16 offsets[n + 1], then the records
