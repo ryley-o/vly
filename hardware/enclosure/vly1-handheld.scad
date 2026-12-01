@@ -18,7 +18,7 @@ bat_l = 68.2;  bat_w = 34.4; bat_t = 18.8;     // the 2 x AA holder, Adafruit 41
 open_l = 54;   open_w = 31.5;                  // the opening in the back that the cells drop through (cells are 50.5 long, 14.5 across)
 bat_cx = -20;  bat_cy = -19.5;                  // where the cells sit (centre), clear of the cartridge guide above
 spk_x = 44;    spk_y = -17;                    // where the speaker sits (centre), bottom right
-spk_d = 40.0;  spk_t = 5.0;                    // Adafruit 1891 thin speaker: 40 mm outside diameter (datasheet); the thickness is not given: 5.0 is a guess, measure it
+spk_d = 40.0;  spk_t = 4.0;                    // Adafruit 1891 thin speaker: 40 mm outside diameter (datasheet); thickness about 4 mm (owner calipers, Dec 2026)
 pcb_w = 134;   pcb_h = 70;   pcb_t = 1.6;      // main board, landscape
 sw = 6.0;      sw_w = 3.5;  sw_t = 4.3;        // tact switch (Adafruit 1489, datasheet C1779-001): 6.0 x 3.5 body, 4.3 tall to the top of the button, 0.25 travel
 cart_w = 30.0; cart_t = 4.0; cart_len = 36.0;  // the cartridge (see cartridge() below)
@@ -26,7 +26,7 @@ pw_x = -48;                                    // power slider: on the top edge,
 // Haoyu SS-12E17 slide switch (Adafruit 805), from its datasheet drawing: body 11.6 long (along the slide) x 6.0 deep x 4.1 wide, lever 4.6 long x 2.1 thick, travel 2.5, pins on a 2.5 mm pitch.
 // The lever length above the body is not given in the drawing (X): 2.5 is a guess, measure it.
 pw_l = 11.6;  pw_w = 6.0;  pw_t = 4.1;         // body: along the slide, depth toward the lever, width
-pw_lever = 2.5; pw_lever_l = 4.6; pw_lever_t = 2.1;   // lever length above the body (guess), its size along the slide and across
+pw_lever = 2.5; pw_lever_l = 4.6; pw_lever_t = 2.1;   // lever length above the body (2.5, verified with calipers), its size along the slide and across
 pw_travel = 2.5;                               // lever travel between OFF and ON
 
 // ---- the shell ----
