@@ -240,6 +240,79 @@ and ROM, the ROM's own line counter as truth; `games/star-raptor/gbc/tools/calib
 changes, which the ROM does with the screen off), late share 5.9 % against 4.9 %. What failed: any term in the VLY-1 cycle count of the frame (the Game Boy to VLY-1 ratio was 3 for ECHO and about 20 for STAR RAPTOR, so a fit on it
 over-predicted ECHO by 100 %); counted operations carry across, a cycle ratio does not. Two games is a small calibration: treat the coefficients as the second digit of a guess, and the tuned-port figures as a lower bound.
 
+## The compiler: what it supports, what it refuses, how to write a port-friendly game
+
+`vly build --target gbc` (stage 3) compiles VLY source to C, builds it with SDCC against the runtime in `runtime/gbc`, and writes `<out>/<name>.gbc`, the linker map (with every VLY global under its VLY name, so
+`vly test --target gbc` reads them) and `gbc.test.json`, the game's own `vly.json` tests as a clock-mode spec. Code: `src/gbc/` (`emit.js` VLY to C, `program.js` the program, `assets.js` tiles, `index.js` banking and the
+build, `rt/` the C and assembly the generated code calls). It reuses the VLY front end (parser, constants, asset packing); VLY-1's own code generation is untouched.
+
+### What it does
+
+* **Exact language semantics.** One VLY value is one C `int` (16 bits): wraparound, signed `<` and `>>`, shift counts modulo 16, signed `/` and `%` truncating toward zero, division by zero giving 0xFFFF / the dividend,
+  xorshift32 `rnd()`/`srand()`, `fmul`, `udiv`/`umod`, `ult...`. C leaves the order of evaluation open; VLY-1 does not (a variable on the left of an operator is read after a call on the right), so the emitter puts calls in temporaries
+  where the order would otherwise differ.
+* **The VLY-1 memory map as a library.** `peek`/`poke` of map cells, sprite table, palettes, registers (LCDC, scroll, window), input, audio channels, save RAM and banked ROM data are decoded by `rt/vgbvm.c`. A constant region base plus an offset
+  (`BG_MAP + ...`, `OAM + ...`) is recognised at compile time and becomes a direct call; an address held in a variable goes through the runtime decoder (counted: `vly check --target gbc` lists these). Moved on purpose:
+  `SAVE` and `FONT` (from 0x6000 / 0x6400, which are ROM on the Game Boy) to 0xE000 / 0xE400, and banked data is read through a window at 0x8000 (the hardware window at 0x4000 also holds code).
+* **Assets.** Tilesets are converted at build time (planar tiles, 16x16 sprites as column-major 8x16 pairs, 8x8 sprites in functions that draw sprites get a blank partner); `load_tiles` / `load_font` become "this segment is now at VM tile N"
+  and map cells and sprites are translated through ROM tables (`vm_load_seg`), so computed `first` arguments work. `asset ... bank`, `strings`, `records` keep their bank numbers (GB bank = VLY bank, 8 KB of 16 used).
+* **Code banking.** Code over 32 KB is split: the largest functions (in call-graph order, so callers and callees share a bank) go to code banks; calls that cross banks go through gates in bank 0 that switch the bank and back
+  (`gt_f` for game functions, `vg_x` for the VM functions, which live in bank 1 with the runtime). Strings, tables, arithmetic helpers and SDCC's own multiply/divide routines are linked into bank 0 so banked code can reach them.
+* **Optimisations (each measured below):** one call into the sprite table instead of four decoded pokes; division and modulo by powers of two as shifts; by a byte constant in assembly (600 cycles against 1,500-3,000); screen off during `init()`;
+  bulk `fill` of map regions by cell; the VM sprite table is flushed once a frame to the runtime allocator, only for sprites that changed.
+* **Test hooks.** The runtime's frame counters and `vgb_frame_begin/end` are the generated program's, so `"clock": true` recorded input works; `vly build` writes a spec from `vly.json`.
+
+### What it refuses (file:line, nothing guessed) or cannot do
+
+| Construct | Behaviour |
+|---|---|
+| `asm("...")` | refused: no Game Boy equivalent |
+| `halt()` | refused: it ends the whole routine from any depth; use `return` |
+| `load_tiles` with something other than a tileset name, or a partial count | refused |
+| a program whose variables leave under 260 bytes of the 8,160 for the stack | refused, with the numbers (STAR RAPTOR with its full-screen window: 7,964) |
+| writes to tile RAM at run time (`poke(TILES + ...)`), reads of the window map, byte writes into map cells | counted in `vm_faults`, not performed / slow |
+| the "every sprite at (0, 0)" power-on state of VLY-1 | not reproduced (programs hide their sprites first) |
+| more than 512 Game Boy tiles after conversion, two tilesets loaded over each other at the same time | refused / last load wins |
+| `master_volume`, `func ... bank N` | ignored (the compiler places code itself) |
+| absolute addresses of SAVE / FONT | moved (see above) |
+
+### Results (all with the game's own tests, in clock mode; evidence in the stage-3 log)
+
+| Game | Tests on the ROM | Size | Speed (game frames a second) | Hand port |
+|---|---|---|---|---|
+| ECHO (1,112 lines, 92 levels) | **94 / 94** (the 92 stored routes in exactly par); pictures at 6 states: 7-46 of 23,040 pixels differ (the tape strip and one sprite) | code 31.9 KB in banks 0-1 plus 2 code banks, 7.8 KB work RAM, ROM 256 KB | 12.6 on a route (mean frame 642 lines of 154; the hand port: mean 55) | 94/94, mean 55 lines |
+| TUMBLE (289 lines) | 6 / 6 | code 24 KB, ROM 64 KB | 27.7 on its bot run (mean 245 lines) | none |
+| STAR RAPTOR (915 lines) | 8 / 8 that can run on a ROM, including the 15,870-frame bot run through three bosses (with `"gbc": { "winRows": 12 }`: see the RAM line) | code 31.7 KB in one code bank | **13.7** against 22.7 for the first hand port and **56.0** for the tuned one: 0.6 and 0.24 | 22.7 / 56.0 |
+
+The hand port's `hold: 4` spec does not work on the generated ROMs (they are slower, and a held input counts as several frames); the same specs with `"clock": true` pass. The hand ports' state numbers differ from the VLY source's (no HOWTO state), so the ECHO spec
+was translated (state 5 to 6 and so on); that is the only change to the tests. No ECHO source change or annotation was needed. The tape (19 objects on a line in the VLY-1 picture) is handled by the runtime's crowd rule (flicker), not moved to the window as the hand port does.
+
+**Where the time goes.** In-ROM line marks (`config.prof`, wrappers per function): ECHO's per-frame cost is `draw_sprites` (4 bodies, guards, trail: 290 lines) and the music engine (`voices_update` 77): software `*` (about 800 cycles) and `/` by non-powers
+of two, a call gate around many small calls, `sprite()` through the runtime allocator, and the VLY music/sfx engines running as ordinary VLY code with every table read through the decoder. The hand port replaced the VLY audio modules with the
+runtime's C ones, kept screens in the window, and redrew only what changed.
+
+### Step log (ECHO route, level 60, 150 frames; "-" not measured)
+
+| Step | ECHO | Note |
+|---|---|---|
+| translation, every poke through the decoder | init 380 frames, 11.5 fps | correct (94/94) |
+| screen off during init, bulk fill | 11.5 fps | init under 260 frames |
+| sprite() as one call, shifts for `/` `%` by powers of two | 11.6 | |
+| division by byte constants in assembly | 12.6 | micro-benchmark: a `lerp` 4.4k to 2.4k cycles |
+| (not done) typing / range analysis for byte variables, entity lists, inline OAM writes at static sites for the allocator, native audio engines | | these are what the hand port's 56 fps came from |
+
+### How to write a port-friendly game (what the compiler can use)
+
+1. Keep per-frame arithmetic to adds, shifts, masks, table lookups and divisions by byte constants; avoid `*` and `/` by variables in loops (each is 800-3,000 cycles).
+2. Use constant region bases for pokes (`BG_MAP + n`), not an address you computed in a variable.
+3. Draw only what changed (cells, text), not the whole screen each frame; every cell write costs about 1,000 cycles; and keep sprite counts under 40 objects (a 16x16 is 2).
+4. Keep the sprite table static where you can: a sprite whose x, y, tile and attribute do not change costs nothing.
+5. Keep variables small: the Game Boy has 8 KB and the runtime and VM tables take 6.3 KB (the full-screen window layer 900 B more); an array of 385 bytes is 5 % of what is left.
+6. Test with recorded input and `"clock": true`; expect a slower frame than VLY-1's and do not depend on cycle counts.
+
+**Next steps, in order of value:** typing/range analysis (byte variables, 8x8 multiplies), a native audio engine option (`std/music` and `std/sfx` lowered to the runtime's C versions), the entity-list builder for arrays of records (stage 2: +8 frames a second on its own),
+sprite updates written straight into the runtime's allocator at static sites, and a profile-guided choice of which functions to bank.
+
 ## Add these to `vly check --target gbc` (the list as proposed after ECHO; see above for what was built)
 
 These would each have caught a problem before I wrote C:

@@ -1159,3 +1159,6 @@ export function compile(source, opts = {}) {
   };
   return { asm: out.join('\n') + '\n', warnings, stats };
 }
+
+// For the Game Boy Color compiler (src/gbc): the loader and symbol table, without any VLY-1 code generation.
+export { Ctx, INTRINSICS };

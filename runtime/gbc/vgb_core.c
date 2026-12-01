@@ -3,7 +3,7 @@
 #include "vgb.h"
 
 volatile u8 vbl_count;
-volatile u16 vgb_lines, vgb_maxlines, vgb_frames, vgb_started; volatile u8 vgb_v0;
+volatile u16 vgb_lines, vgb_maxlines, vgb_frames, vgb_started; volatile u8 vgb_v0;      // vgb_v0: the VBlank count at the start of this game frame (for line marks inside the frame, see vgbvm.c) volatile u8 vgb_v0;
 volatile u8 vgb_drops, vgb_lcdoff;
 u8 vgb_screen_off_seen;
 u8 vgb_flush_last, vgb_flush_max;          // clock cost of the sprite allocator's last / worst flush, in units of 256 cycles (DIV ticks)
@@ -106,7 +106,7 @@ void main(void) {
         vgb_frame_begin();
         joy_update();
         vgb_started++;
-        vgb_screen_off_seen = 0; v0 = vbl_count; vgb_v0 = v0;
+        vgb_screen_off_seen = 0; v0 = vbl_count; vgb_v0 = v0; vgb_v0 = v0;
         game_frame();
         { u8 d0 = rDIV, d; sprite_flush(); d = rDIV - d0; vgb_flush_last = d; if (d > vgb_flush_max) vgb_flush_max = d; }
         ly = rLY;

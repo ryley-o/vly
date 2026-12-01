@@ -23,6 +23,8 @@ import { compare as compareProject, verdict, loadIndex as loadOriginalityIndex, 
 import { parseTilesText, tilesFromRGBA, tilesToRGBA, pngToTilesText } from '../src/tools/tiles.js';
 import { runSpecFile, findSpecFiles } from '../src/tools/testrunner.js';
 import { runGbcSpecFile, specTarget, hasGbcSection } from '../src/tools/gbctest.js';
+import { buildGbc, analyzeGbc, toolchainAvailable as gbcToolchain } from '../src/gbc/index.js';
+import { specFromProject } from '../src/gbc/spec.js';
 import { disassemble } from '../src/asm/disasm.js';
 import { OPS } from '../src/core/isa.js';
 import { validateCartridge, Machine } from '../src/core/machine.js';
@@ -172,8 +174,24 @@ function inputText(args) {
 
 export const commands = {
   build: {
-    help: 'vly build [entry] [-o out.vlc] [--asm] [--listing] [--symbols] [--json]\n  Compile a .vly (or assemble a .asm) file into a cartridge.',
+    help: 'vly build [entry] [-o out.vlc] [--asm] [--listing] [--symbols] [--json] [--target gbc [-o dir]]\n  Compile a .vly (or assemble a .asm) file into a cartridge.\n  --target gbc compiles the VLY source to C and builds a Game Boy Color ROM (<out>/<name>.gbc and <name>.map) with SDCC and the runtime in runtime/gbc\n  (needs SDCC 4.2 and Python 3). It refuses what it cannot express, with file:line. See docs ref-gameboy, "The compiler".',
     async run(args) {
+      if (args.flags.target !== undefined && args.flags.target !== 'gbc') throw new CliError('--target can only be gbc (build a Game Boy Color ROM)');
+      if (args.flags.target === 'gbc') {
+        const entry = args._[0] ? path.resolve(args._[0]) : defaultEntry();
+        if (!gbcToolchain()) throw new CliError('vly build --target gbc needs SDCC 4.2 (sdcc, sdar, makebin on the PATH) and Python 3: apt-get install sdcc');
+        const cfg = loadProjectConfig();
+        const outDir = path.resolve(args.flags.out || path.join(cfg?._dir || path.dirname(entry), '..', 'build', 'gbc'));
+        let r;
+        try { r = buildGbc({ entry, outDir, name: path.basename(entry).replace(/\.[^.]+$/, '') === 'main' ? (cfg?.name || 'game') : path.basename(entry).replace(/\.[^.]+$/, ''), config: { title: cfg?.name, ...(cfg?.gbc || {}) } }); }
+        catch (e) { if (e && e.errors) throw new CliError(e.message); throw new CliError(e.message); }
+        const rep = r.report;
+        let specNote = '';
+        if (cfg?.tests?.length) { const { spec, skipped } = specFromProject(cfg, cfg._dir, r.rom, r.map); const sp = path.join(outDir, 'gbc.test.json'); fs.writeFileSync(sp, JSON.stringify(spec, null, 1)); specNote = `\ntests of vly.json on the ROM: vly test --target gbc ${sp}  (${spec.tests.length} tests${skipped ? `, ${skipped} left out: they look at a picture hash, cycles or saves` : ''})`; }
+        const text = `built ${r.rom} (${rep.romBytes} bytes, ${rep.functions.length} functions, code ${rep.codeBytes} bytes${rep.codeBanks.length ? `, ${rep.codeBanks.length} code bank${rep.codeBanks.length === 1 ? '' : 's'}` : ''}, ${rep.tiles} tiles)\nsymbol map: ${r.map} (VLY globals by their VLY names)\n` +
+          (rep.notes.length ? `${rep.notes.length} memory accesses use the slow generic address decoder (first: ${rep.notes[0].file}:${rep.notes[0].line})\n` : '') + `test it: vly test --target gbc <spec> --rom ${r.rom} --map ${r.map}` + specNote;
+        return { text, data: { rom: r.rom, map: r.map, report: rep }, ok: true, exitCode: 0 };
+      }
       const entry = args._[0] ? path.resolve(args._[0]) : defaultEntry();
       const b = await build(entry);
       const cfg = loadProjectConfig();
@@ -701,6 +719,17 @@ export const commands = {
         fs.writeFileSync(path.join(dir, 'check-fault.input'), r.snapshot.inputText || '# no buttons pressed in this scenario\n');
       }
       if (args.flags['save-input']) fs.writeFileSync(String(args.flags['save-input']), monkeyScript(12345, frames));
+      if (args.flags.target === 'gbc' && args._[0] && /\.vly$/.test(args._[0])) {                    // what the compiler itself knows (refusals, slow paths, size)
+        const a = analyzeGbc(args._[0]);
+        const add = (id, status, message, hint) => { r.checks.push({ id, status, message, ...(hint ? { hint } : {}) }); if (status === 'fail') { r.ok = false; r.verdict = 'fail'; } };
+        if (!a.ok) add('gbc_compiler', 'fail', `vly build --target gbc refuses this program: ${a.errors.slice(0, 3).map((e) => e.message.split('\n')[0]).join(' | ')}`, 'Rewrite the construct it names (docs ref-gameboy, "The compiler"): a refusal is better than a wrong ROM.');
+        else {
+          add('gbc_compiler', 'pass', `compiles to C: ${a.functions} reachable functions, ${a.stats.calls} call sites, ${a.tileSegments} tile segment${a.tileSegments === 1 ? '' : 's'}`);
+          const slow = a.notes.length, mul = a.stats.mul || 0, dd = a.stats.dynDiv || 0;
+          if (slow || mul || dd) add('gbc_compiler_slow', slow > 20 || mul + dd > 20 ? 'warn' : 'info', `slow paths in the generated code: ${slow} memory accesses through the generic address decoder (first ${a.notes.slice(0, 3).map((n) => `${n.file}:${n.line}`).join(', ')}), ${mul} multiplications and ${dd} divisions/modulos by a non-constant (software, 700-3,000 cycles each), ${a.stats.divk || 0} divisions by a byte constant (assembly, 600) and ${a.stats.strengthReduced || 0} by powers of two (shifts)`, 'A peek/poke whose address is a constant region base plus an offset (BG_MAP + ..., OAM + ...) is lowered to a direct call; an address held in a variable goes through the decoder. Keep per-frame arithmetic to shifts, adds, byte-constant divisions and tables.');
+          add('gbc_compiler_ram', a.ramEstimate > 7900 ? 'fail' : a.ramEstimate > 7600 ? 'warn' : 'pass', `work RAM estimate ${a.ramEstimate} of 8,160 bytes (${a.ramVariables} B of variables, the rest is the runtime and the VM tables${a.window ? ', with the window layer' : ''}); the build refuses above 7,900 (the stack would overflow)`, a.ramEstimate > 7600 ? 'Fewer or smaller arrays; a full-screen window layer costs about 900 B (set "gbc": { "winRows": N } in vly.json to give it fewer rows).' : undefined);
+        }
+      }
       const mark = { pass: 'PASS', warn: 'WARN', fail: 'FAIL', info: 'INFO' };
       let text = `quality check (${Math.round(frames / 60)} s of careless play): ${r.verdict.toUpperCase()}, ${r.summary}\n`;
       for (const c of r.checks) text += `  ${mark[c.status]}  ${c.id}: ${c.message}${c.hint ? `\n        -> ${c.hint}` : ''}\n`;
