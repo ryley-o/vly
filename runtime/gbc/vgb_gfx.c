@@ -92,7 +92,7 @@ void print_i(u8 col, u8 row, i16 n) { u8 d[5], nd = digits(n < 0 ? (u16)-n : (u1
 
 // ---------------------------------------------------------------- palettes: 'source' colours are what the game set; the shown ones are scaled by the fade level
 u16 pal_bg[32], pal_obj[32];                    // shown (copied to colour RAM by pal_flush in crt0.s, one half per VBlank)
-static u16 src_bg[32], src_obj[32];
+u16 src_bg[32], src_obj[32];            // (not static: the VLY-1 palette words are read back from these by the compiler's runtime layer)
 u8 pal_dirty;
 u8 fade_level = 4;
 static u8 fade_target = 4, fade_wait, fade_speed = 6;

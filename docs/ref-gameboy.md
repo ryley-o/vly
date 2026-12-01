@@ -276,30 +276,37 @@ build, `rt/` the C and assembly the generated code calls). It reuses the VLY fro
 | `master_volume`, `func ... bank N` | ignored (the compiler places code itself) |
 | absolute addresses of SAVE / FONT | moved (see above) |
 
-### Results (all with the game's own tests, in clock mode; evidence in the stage-3 log)
+### Results (all with the game's own tests, in clock mode)
 
-| Game | Tests on the ROM | Size | Speed (game frames a second) | Hand port |
+| Game | Tests on the ROM | Size | Speed: game frames a second, lines of 154 per frame | Hand port |
 |---|---|---|---|---|
-| ECHO (1,112 lines, 92 levels) | **94 / 94** (the 92 stored routes in exactly par); pictures at 6 states: 7-46 of 23,040 pixels differ (the tape strip and one sprite) | code 31.9 KB in banks 0-1 plus 2 code banks, 7.8 KB work RAM, ROM 256 KB | 12.6 on a route (mean frame 642 lines of 154; the hand port: mean 55) | 94/94, mean 55 lines |
-| TUMBLE (289 lines) | 6 / 6 | code 24 KB, ROM 64 KB | 27.7 on its bot run (mean 245 lines) | none |
-| STAR RAPTOR (915 lines) | 8 / 8 that can run on a ROM, including the 15,870-frame bot run through three bosses (with `"gbc": { "winRows": 12 }`: see the RAM line) | code 31.7 KB in one code bank | **13.7** against 22.7 for the first hand port and **56.0** for the tuned one: 0.6 and 0.24 | 22.7 / 56.0 |
+| ECHO (1,112 lines, 92 levels) | **94 / 94** (the 92 stored routes in exactly par). Pictures at 6 states: 0-46 of 23,040 pixels differ; the differences are the animation phase of the free-running counter `t` (exact once `t` is aligned: 2 of 6 states) and the tape strip (19 objects on one line: the runtime flickers them) | code 31 KB in banks 0-1 plus 2 code banks (24 KB), 7.7 KB work RAM, ROM 256 KB | **16.0** on a route (level 60): mean 387, p50 314, p95 959, worst 1,443 lines; late frames 100 % | 50.3 fps: mean 44, p50 13, p95 155, worst 208 lines (the generated ROM is 0.32 of it) |
+| TUMBLE (289 lines) | 6 / 6. Pictures: 3 of 5 exact; the title and the "START deals a piece" picture differ (the screen is built through the cell queue, 40 cells a VBlank, so it is still filling at the compared frame; and the content is random) | code 25 KB, ROM 64 KB, RAM 6.2 KB | **41.7** on its 3,000-frame bot run: mean 150, p50 125, p95 308, worst 14,383 (a screen change); late 29.7 % | none |
+| STAR RAPTOR (915 lines) | 8 / 8, including the 15,870-frame bot run through three bosses, **at the full window (no `winRows` annotation)**. Pictures: the stage card exact; two gameplay screens differ by about 470 pixels (the background is seeded from `frames()`, which differs by the boot time) | code 31 KB in 1 code bank, RAM 7.8 KB, ROM 64 KB | **15.6**: mean 513, p50 476, p95 898, worst 4,469; late 97.7 % | 22.7 (first hand port), 56.0 (tuned): 0.69 and 0.28 |
 
 The hand port's `hold: 4` spec does not work on the generated ROMs (they are slower, and a held input counts as several frames); the same specs with `"clock": true` pass. The hand ports' state numbers differ from the VLY source's (no HOWTO state), so the ECHO spec
-was translated (state 5 to 6 and so on); that is the only change to the tests. No ECHO source change or annotation was needed. The tape (19 objects on a line in the VLY-1 picture) is handled by the runtime's crowd rule (flicker), not moved to the window as the hand port does.
+was translated (state 5 to 6 and so on); that is the only change to the tests. No ECHO source change or annotation was needed, and none is required for any of the three games. The tape is handled by the runtime's crowd rule (flicker), not moved to the window as the hand port does.
 
-**Where the time goes.** In-ROM line marks (`config.prof`, wrappers per function): ECHO's per-frame cost is `draw_sprites` (4 bodies, guards, trail: 290 lines) and the music engine (`voices_update` 77): software `*` (about 800 cycles) and `/` by non-powers
-of two, a call gate around many small calls, `sprite()` through the runtime allocator, and the VLY music/sfx engines running as ordinary VLY code with every table read through the decoder. The hand port replaced the VLY audio modules with the
-runtime's C ones, kept screens in the window, and redrew only what changed.
+**Where the time goes, and why the gap to the hand ports is not closed by a compiler.** An ablation on ECHO's route (the same ROM with one function stubbed out, p50 lines per frame): whole game 314; `lerp_px`'s arithmetic stubbed 275; `body_sprite` removed 205;
+**`draw_sprites` removed 23**, which is below the hand port's whole frame (mean 44, p50 13). So ECHO's entire gap is one function: 4 bodies, up to 6 guards and the trail dots, recomputed every frame with `*`, `/`, `%` by variables and calls (about 130,000 cycles). The hand port does the same
+drawing from a cache that is rebuilt once per step (every 7 frames), a `lerp` table instead of `(a * (7 - s) + b * s) / 7`, and byte variables chosen from the game's invariants. A compiler cannot derive those: they need to know that the inputs repeat between frames and that the positions move by one cell. The VLY source is correct as written;
+the hand port is a different algorithm. STAR RAPTOR is the same picture (its hand port gained 8 frames a second from entity lists, 10 from the bullet test written as a box scan, 5 from byte-typed positions). What a compiler can do and does: remove its own overheads (below), which took ECHO from 12.6 to 16.0 and TUMBLE from 27.7 to 41.7.
 
-### Step log (ECHO route, level 60, 150 frames; "-" not measured)
+### Step log (ECHO route level 60, 150 frames; p50 / mean lines per frame)
 
-| Step | ECHO | Note |
-|---|---|---|
-| translation, every poke through the decoder | init 380 frames, 11.5 fps | correct (94/94) |
-| screen off during init, bulk fill | 11.5 fps | init under 260 frames |
-| sprite() as one call, shifts for `/` `%` by powers of two | 11.6 | |
-| division by byte constants in assembly | 12.6 | micro-benchmark: a `lerp` 4.4k to 2.4k cycles |
-| (not done) typing / range analysis for byte variables, entity lists, inline OAM writes at static sites for the allocator, native audio engines | | these are what the hand port's 56 fps came from |
+| Step | ECHO | Other | Kept? |
+|---|---|---|---|
+| stage 3 as committed | 427 / 642 (12.6 fps) | TUMBLE 245 mean | |
+| sprite-table calls (`vm_sprite`, `vm_hide`, `vm_oam_set`) in bank 0 (no gate); the pad read as `btn_held` / `btn_new` | 341 / 421 (14.8) | | yes |
+| `cell_set` compares with the runtime's map shadow before calling it | 341 / 424 | | no gain, kept (cheaper unchanged cells) |
+| profile-guided choice of banked functions (`hot.json`: calls per frame; the coldest per byte go to banks) | 333 / 411 | | yes (optional file) |
+| `tone()` period by shift-and-subtract in assembly (runtime, exact for every hz) | 333 / 404 | | yes |
+| divide / modulo by a variable in assembly (8 iterations when the dividend fits a byte); `x / 0` as VLY-1 (1 for a negative x) | 320 / 391 | TUMBLE 151 mean (41.4 fps) | yes (also fixes a stage-3 bug) |
+| palette words read back from the runtime's colours (RAM -128 B) | 320 / 392 | STAR RAPTOR fits at 18 window rows (7,846 B) | yes |
+| in-place expansion of small expression functions (`min`, `max`, `abs`, `sign`, `clamp`, `overlap`) | 314 / 387 | STAR RAPTOR 15.0 to 15.6 fps | yes |
+| byte annotation for 38 globals (the hand port's `u8` list) | 321 / 497 | | **dropped: no gain** |
+| (not done) native audio lowering | | ECHO's `music_update` + `sfx_update` are 5 lines a frame; its own `voices_update` calls `tone()`, which is now cheap | not worth it for these games |
+| (not done) entity lists, range analysis, typed locals | | see above: the profile does not point at them for ECHO; for STAR RAPTOR they are the next step | not built |
 
 ### How to write a port-friendly game (what the compiler can use)
 
@@ -310,8 +317,8 @@ runtime's C ones, kept screens in the window, and redrew only what changed.
 5. Keep variables small: the Game Boy has 8 KB and the runtime and VM tables take 6.3 KB (the full-screen window layer 900 B more); an array of 385 bytes is 5 % of what is left.
 6. Test with recorded input and `"clock": true`; expect a slower frame than VLY-1's and do not depend on cycle counts.
 
-**Next steps, in order of value:** typing/range analysis (byte variables, 8x8 multiplies), a native audio engine option (`std/music` and `std/sfx` lowered to the runtime's C versions), the entity-list builder for arrays of records (stage 2: +8 frames a second on its own),
-sprite updates written straight into the runtime's allocator at static sites, and a profile-guided choice of which functions to bank.
+**What a game author writes:** nothing is required; `vly.json` `"gbc"` accepts `title`, `winRows` (fewer window rows, saves RAM; default is 4 rows unless the program uses the window, then 18), `allowTightRam`, and the compiler reads an optional `hot.json` beside the ROM (calls per frame by function, from `tools`-style PyBoy hooks) to decide what goes to the code banks.
+**Next steps, in order of value:** entity lists for arrays of records written as parallel VLY arrays (needs an annotation naming the arrays and the sprite loop; STAR RAPTOR's hand port gained 8 frames a second from this and 10 from the box scan), a memoising `draw_sprites`-style pass (skip a function whose inputs did not change since the last frame; needs an annotation, `@static_draw`), and value-range analysis from annotations (byte positions).
 
 ## Add these to `vly check --target gbc` (the list as proposed after ECHO; see above for what was built)
 

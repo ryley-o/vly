@@ -2,8 +2,9 @@
 #ifndef VGBVM_H
 #define VGBVM_H
 #include "vgb.h"
-extern u16 vm_oam_w[256];                 // the VM's sprite table: 64 sprites of x, y, tile, attribute words
-extern u16 vm_bgpal[32], vm_objpal[32];   // the VM's palette words (RGB444)
+extern u16 vm_oam_w[256];
+extern u8 oam_dirty[8];                 // the VM's sprite table: 64 sprites of x, y, tile, attribute words
+int vm_bgpal_get(unsigned i); int vm_objpal_get(unsigned i);   // the VM's palette words (RGB444), read back from the runtime's palettes
 extern u8 vm_bank;                        // what select_bank() last chose
 extern u8 vm_faults;                      // operations the port cannot do (writes to tile RAM, byte writes into cells ...): counted, not performed
 typedef struct { u16 n, gb0, nrev; const u16 *bg, *obj, *rev; } VmSeg;          // a loaded tileset or the font: VM tile (first + i) -> Game Boy tile for cells (bg) and sprites (obj), and back (rev)

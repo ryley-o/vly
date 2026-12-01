@@ -33,6 +33,14 @@ test('emitter: the order of evaluation of VLY-1 is kept where C leaves it open (
   assert.match(text, /vt\d+ = f_bump\(\), vt\d+ = f_bump\(\)/);
 });
 
+test('emitter: small expression functions (min, max, abs, sign, clamp) are expanded in place; the pad is read as a runtime variable; sprite-table calls need no bank gate', () => {
+  const { text, em } = emit('var a; var b; func init() {} func frame() { a = max(a, b) + abs(b) + clamp(a, 0, 9) + sign(b); if (btnp(BTN_A)) { sprite(1, a, b, 0, 0); } }');
+  assert.ok(em.stats.inlined >= 4);
+  assert.doesNotMatch(text, /f_max\(|f_abs\(|f_clamp\(|f_sign\(/);
+  assert.match(text, /btn_new/);
+  assert.match(text, /vm_sprite\(/);
+});
+
 test('emitter: what has no Game Boy equivalent is refused with file:line', () => {
   assert.throws(() => emit('func init() {} func frame() { asm("NOP"); }'), (e) => e instanceof CompileError && /asm\(\) has no Game Boy equivalent/.test(e.message) && /t\.vly:1/.test(e.message));
   assert.throws(() => emit('func init() {} func frame() { halt(); }'), (e) => /halt\(\) cannot be expressed/.test(e.message));
@@ -89,7 +97,7 @@ const chain = toolchainAvailable() && havePyboy;
 test('vly build --target gbc: a program runs on the ROM exactly as on VLY-1 (arithmetic, arrays, tables, recursion, sprites, text)', { skip: chain ? false : 'needs SDCC 4.2 and PyBoy', timeout: 600000 }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vly-gbcb-'));
   try {
-    const src = `var go; var r0; var r1; var r2; var r3; var r4; var r5; var r6; var r7; var r8; var fn; var a = -7; var b = 2; var c = 12345; var d = -32768;
+    const src = `var go; var r0; var r1; var r2; var r3; var r4; var r5; var r6; var r7; var r8; var r9; var fn; var a = -7; var b = 2; var c = 12345; var d = -32768;
 var arr[8]; byte bb[4]; table tb = { 3, -4, 1000 };
 func fib(n) { if (n < 2) { return n; } return fib(n - 1) + fib(n - 2); }
 func init() { var i = 0; while (i < 8) { arr[i] = i * i - 5; i++; } bb[1] = 300; lcd(LCD_BG | LCD_OBJ); }
@@ -99,10 +107,11 @@ func frame() {
   r0 = a / b + a % 3 + c * 7; r1 = (c >> 4) + (a >> 1) + (a >>> 1); r2 = d / -1; r3 = fib(7); r4 = tb[1] + tb[2] + bb[1] + arr[fn & 7];
   r5 = r5 + ((c << 3) ^ a) + (ult(a, b) + uge(a, b) * 2 + (a < b) * 4) + udiv(c, 7) + umod(c, 100) + fmul(c, 300);
   r6 = r6 ^ (fn << 3); r7 = (fn * 12345) >> 4; r8 = c / 7 + c % 10 + a / 5 + a % 5;
+  for (var i = -100; i < 100; i += 41) { for (var d = -3; d < 4; d++) { var dv = d * 3 + (fn & 3) - 1; r9 += i / dv + i % dv + udiv(i * 7, dv) + umod(i * 7, dv); } }      // variable divisors, negative and zero ones
   sprite(1, fn, 40, 0, 0); text(1, 1, "HI");
 }`;
     fs.writeFileSync(path.join(dir, 'main.vly'), src);
-    const vars = ['fn', 'r0', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 'r8'];
+    const vars = ['fn', 'r0', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 'r8', 'r9'];
     const r = compileToCartridge(src.replace('var go;', 'var go = 1;'), { filename: 'main.vly' });
     const res = runCartridge(r.bytes, { frames: 40, input: '', audio: false });
     const want = Object.fromEntries(vars.map((v) => [v, res.machine.read16(r.stats.ram[v].addr)]));

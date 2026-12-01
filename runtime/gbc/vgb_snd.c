@@ -21,8 +21,10 @@ void snd_init(void) {
     sfx_tab_init();
 }
 // 131072 / hz and 65536 / hz in 16-bit arithmetic only (a 32-bit division costs thousands of cycles on the Game Boy's CPU): 65536 = q*hz + r + 1
-static u16 pulse_x(u16 hz) { u16 q, r, d; if (!hz) hz = 1; q = 65535u / hz; r = 65535u - q * hz; d = 2 * q + (2 * (r + 1)) / hz; return d > 2047 ? 0 : 2048 - d; }
-static u16 wave_x(u16 hz) { u16 q, r, d; if (!hz) hz = 1; q = 65535u / hz; r = 65535u - q * hz; d = q + (r + 1) / hz; return d > 2047 ? 0 : 2048 - d; }
+u16 rc_hz; u8 rc_top;
+extern u16 vgb_recip(void);
+static u16 pulse_x(u16 hz) { u16 d; if (!hz) hz = 1; if (hz < 64) return 0; rc_hz = hz; rc_top = 17; d = vgb_recip(); return d > 2047 ? 0 : 2048 - d; }          // 2048 - 131072 / hz
+static u16 wave_x(u16 hz) { u16 d; if (!hz) hz = 1; if (hz < 32) return 0; rc_hz = hz; rc_top = 16; d = vgb_recip(); return d > 2047 ? 0 : 2048 - d; }          // 2048 - 65536 / hz
 static u8 wave_level(u8 vol) { return vol == 0 ? 0 : vol >= 9 ? 1 : vol >= 4 ? 2 : 3; }
 static u8 nz_nr43(u16 hz) {                      // LFSR shift rate 262144 / 2^s (divider code 1): the pitch moves in octave steps
     u8 s = 3; u16 f = 32768u, thr = hz + (hz >> 1);

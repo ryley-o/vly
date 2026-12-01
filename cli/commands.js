@@ -174,7 +174,7 @@ function inputText(args) {
 
 export const commands = {
   build: {
-    help: 'vly build [entry] [-o out.vlc] [--asm] [--listing] [--symbols] [--json] [--target gbc [-o dir]]\n  Compile a .vly (or assemble a .asm) file into a cartridge.\n  --target gbc compiles the VLY source to C and builds a Game Boy Color ROM (<out>/<name>.gbc and <name>.map) with SDCC and the runtime in runtime/gbc\n  (needs SDCC 4.2 and Python 3). It refuses what it cannot express, with file:line. See docs ref-gameboy, "The compiler".',
+    help: 'vly build [entry] [-o out.vlc] [--asm] [--listing] [--symbols] [--json] [--target gbc [-o dir] [--profile]]\n  Compile a .vly (or assemble a .asm) file into a cartridge.\n  --target gbc compiles the VLY source to C and builds a Game Boy Color ROM (<out>/<name>.gbc and <name>.map) with SDCC and the runtime in runtime/gbc\n  (needs SDCC 4.2 and Python 3). It refuses what it cannot express, with file:line. --profile builds with line marks around the big functions (profnames.json, vm_fprof[] and vm_prof[] in the map: self lines per frame by function). See docs ref-gameboy, "The compiler".',
     async run(args) {
       if (args.flags.target !== undefined && args.flags.target !== 'gbc') throw new CliError('--target can only be gbc (build a Game Boy Color ROM)');
       if (args.flags.target === 'gbc') {
@@ -183,7 +183,7 @@ export const commands = {
         const cfg = loadProjectConfig();
         const outDir = path.resolve(args.flags.out || path.join(cfg?._dir || path.dirname(entry), '..', 'build', 'gbc'));
         let r;
-        try { r = buildGbc({ entry, outDir, name: path.basename(entry).replace(/\.[^.]+$/, '') === 'main' ? (cfg?.name || 'game') : path.basename(entry).replace(/\.[^.]+$/, ''), config: { title: cfg?.name, ...(cfg?.gbc || {}) } }); }
+        try { r = buildGbc({ entry, outDir, name: path.basename(entry).replace(/\.[^.]+$/, '') === 'main' ? (cfg?.name || 'game') : path.basename(entry).replace(/\.[^.]+$/, ''), config: { title: cfg?.name, ...(cfg?.gbc || {}), ...(args.flags.profile ? { prof: true } : {}) } }); }
         catch (e) { if (e && e.errors) throw new CliError(e.message); throw new CliError(e.message); }
         const rep = r.report;
         let specNote = '';

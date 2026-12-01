@@ -253,6 +253,8 @@ export class Emitter {
       if (e.args.length !== user.nparams) this.ctx.fail(e, `${name}() takes ${user.nparams} argument${user.nparams === 1 ? '' : 's'}, but ${e.args.length} ${e.args.length === 1 ? 'was' : 'were'} given`);
       const low = this.o.lower && user.std ? this.o.lower(this, e, user) : null;
       if (low) return low;
+      const inl = this.inlineExpr(user);
+      if (inl) return this.inlineCall(e, user, inl);
       this.useFunc(name);
       this.fn.callees.add(name);
       this.stats.calls++;
@@ -261,6 +263,51 @@ export class Emitter {
     if (name in this.o.intrinsics && !user) return this.intrinsic(e);
     if (user) this.ctx.fail(e, `'${name}' is not a function`);
     this.ctx.fail(e, `unknown function '${name}'.${this.ctx.suggest(name)}`);
+  }
+  // Small functions made of `return expr;` or `if (c) { return a; } ... return b;` are expanded in place (no call, no stack frame): min, max, abs, sign, clamp, overlap, bpos-like helpers.
+  inlineExpr(sym) {
+    if (sym.inl !== undefined) return sym.inl;
+    sym.inl = null;
+    const fn = sym.node;
+    if (this.o.noInline || fn.params.length > 8 || (fn.bank != null)) return null;
+    const stmts = fn.body.body;
+    if (!stmts.length || stmts.length > 4) return null;
+    const retOf = (st) => (st.k === 'return' && st.e ? st.e : st.k === 'block' && st.body.length === 1 && st.body[0].k === 'return' && st.body[0].e ? st.body[0].e : null);
+    const last = retOf(stmts[stmts.length - 1]);
+    if (!last) return null;
+    let expr = last;
+    for (let i = stmts.length - 2; i >= 0; i--) {
+      const st = stmts[i];
+      if (st.k !== 'if' || st.els) return null;
+      const r = retOf(st.then);
+      if (!r) return null;
+      expr = { k: 'cond', cond: st.cond, a: r, b: expr, file: st.file, line: st.line, col: st.col };
+    }
+    let selfCall = false, size = 0; sym.inlCalls = false;
+    const walk = (n) => { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) { n.forEach(walk); return; } size++; if (n.k === 'call') { sym.inlCalls = true; if (n.name === fn.name) selfCall = true; } for (const k of Object.keys(n)) if (k !== 'file') walk(n[k]); };
+    walk(expr);
+    if (selfCall || size > 60) return null;
+    sym.inl = expr;
+    return expr;
+  }
+  inlineCall(e, sym, expr) {
+    const fn = sym.node;
+    this.stats.inlined = (this.stats.inlined || 0) + 1;
+    const pre = []; const scope = new Map();
+    const xs = e.args.map((a) => ({ a, x: this.expr(a) }));
+    xs.forEach(({ a, x }, i) => {
+      const c = this.constOf(a);
+      if (c !== null) { scope.set(fn.params[i], `(${c})`); return; }
+      if (x.simple && !x.impure && !sym.inlCalls) { scope.set(fn.params[i], x.c); return; }
+      const t = this.temp(); pre.push(`${t} = ${x.c}`); scope.set(fn.params[i], t);
+    });
+    const saved = this.fn.scopes; this.fn.scopes = [scope];
+    let body;
+    try { body = this.expr(expr); } finally { this.fn.scopes = saved; }
+    // callees of the inlined body are callees of this function
+    const walk = (n) => { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) { n.forEach(walk); return; } if (n.k === 'call' && this.ctx.syms.get(n.name) && this.ctx.syms.get(n.name).kind === 'func') this.fn.callees.add(n.name); for (const k of Object.keys(n)) if (k !== 'file') walk(n[k]); };
+    walk(expr);
+    return { c: pre.length ? `(${pre.join(', ')}, ${body.c})` : body.c, impure: body.impure || xs.some((q) => q.x.impure) };
   }
   // arguments in order: if more than one is not constant and one of them has effects, each goes through a temporary
   argList(args) {
@@ -318,11 +365,12 @@ export class Emitter {
     const R = reg.name;
     let c = null;
     if (!isPoke) {
+      if (R === 'REGS' && !sp.dyn.length && (reg.off === this.base('INPUT') - this.regions.REGS[0] || reg.off === this.base('PRESSED') - this.regions.REGS[0])) { this.stats.peeksLowered++; return { c: `((int)${reg.off === this.base('INPUT') - this.regions.REGS[0] ? 'btn_held' : 'btn_new'})`, impure: false }; }      // the pad: a runtime variable
       if (word && R === 'BG_MAP') c = `vm_bg_get(${offC})`;
       else if (word && R === 'WIN_MAP') c = `vm_win_get(${offC})`;
       else if (word && R === 'OAM') c = `vm_oam_w[${offC} >> 1]`;
-      else if (word && R === 'BG_PAL') c = `vm_bgpal[${offC} >> 1]`;
-      else if (word && R === 'OBJ_PAL') c = `vm_objpal[${offC} >> 1]`;
+      else if (word && R === 'BG_PAL') c = `vm_bgpal_get(${offC} >> 1)`;
+      else if (word && R === 'OBJ_PAL') c = `vm_objpal_get(${offC} >> 1)`;
       if (c) { this.stats.peeksLowered++; return { c, impure: dyn.impure }; }
     } else {
       let call = null;

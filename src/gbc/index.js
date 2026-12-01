@@ -20,8 +20,8 @@ const BANK_ROOM = 15800;
 export function toolchainAvailable() { const r = spawnSync('sdcc', ['--version'], { encoding: 'utf8' }); return !r.error && spawnSync('python3', ['--version']).status === 0; }
 
 // VM functions that touch the runtime library (bank 1): code running in another bank reaches them through a gate. name -> number of arguments.
-const GATED = { peek: 1, peek8: 1, poke: 2, poke8: 2, copy: 3, fill: 3, select_bank: 1, bg_get: 1, win_get: 1, bg_set: 2, win_set: 2, bgpal_set: 2, objpal_set: 2, oam_set: 2, load_seg: 2, clear_bg: 0, sprite: 5, msprite: 3, hide: 1, hide_all: 0 };
-const PURE = { rnd: 'VM_RND', srand: 'VM_RND', fmul: 'VM_FMUL', udiv: 'VM_UDIV', umod: 'VM_UDIV', sdiv: 'VM_SDIV', smod: 'VM_SDIV', shl: 'VM_SHIFT', sar: 'VM_SHIFT', shr: 'VM_SHIFT' };
+const GATED = { peek: 1, peek8: 1, poke: 2, poke8: 2, copy: 3, fill: 3, select_bank: 1, bg_get: 1, win_get: 1, bg_set: 2, win_set: 2, bgpal_set: 2, objpal_set: 2, bgpal_get: 1, objpal_get: 1, load_seg: 2, clear_bg: 0 };
+const PURE = { sprite: '', msprite: '', hide: '', hide_all: '', oam_set: '', rnd: 'VM_RND', srand: 'VM_RND', fmul: 'VM_FMUL', udiv: 'VM_UDIV', umod: 'VM_UDIV', sdiv: 'VM_SDIV', smod: 'VM_SDIV', shl: 'VM_SHIFT', sar: 'VM_SHIFT', shr: 'VM_SHIFT' };
 
 function mapSizes(mapText) {
   const syms = [];
@@ -43,7 +43,7 @@ function vgateText(name, n) {
 }
 
 /** Plan which functions go to which bank. sizes: bytes per function from a previous (unbanked) link. */
-export function planBanks(funcs, sizes, codeTotal, freeBanks, force, margin = 0) {
+export function planBanks(funcs, sizes, codeTotal, freeBanks, force, margin = 0, hot = null) {
   const names = [...funcs.keys()];
   const size = (n) => sizes[n] || 400;
   const bankOf = new Map(names.map((n) => [n, 1]));
@@ -55,7 +55,8 @@ export function planBanks(funcs, sizes, codeTotal, freeBanks, force, margin = 0)
   const order = []; const seen = new Set();
   const dfs = (n) => { if (seen.has(n) || !funcs.has(n)) return; seen.add(n); order.push(n); for (const c of funcs.get(n).callees) dfs(c); };
   dfs('frame'); dfs('init'); for (const n of names) dfs(n);
-  const bySize = names.filter((n) => n !== 'init' && n !== 'frame').sort((a, b) => size(b) - size(a));
+  // which functions to move out: with a profile (calls per frame by function), the coldest per byte first; without, the largest
+  const bySize = names.filter((n) => n !== 'init' && n !== 'frame').sort((a, b) => hot ? ((hot[a] || 0) + 0.001) / size(a) - ((hot[b] || 0) + 0.001) / size(b) : size(b) - size(a));
   const assign = (set) => {                                     // next-fit over the DFS order
     const banks = []; const map = new Map(names.map((n) => [n, 1]));
     for (const n of order) {
@@ -111,24 +112,26 @@ export function buildGbc(o) {
   fs.writeFileSync(path.join(gen, 'vmcfg.c'), tiles.c);
   const winRows = config.winRows || (/vm_win_|-22528|f_wtext|f_set_wcell|f_wprint|f_clear_win/.test([...prog.funcs.values()].map((f) => f.text).join('')) ? 18 : 4);
   const pureDefs = new Set(); const allText = [...prog.funcs.values()].map((f) => f.text).join('\n');
-  if (/vm_udivq|vm_umodq/.test(allText)) pureDefs.add('VM_DIVK');
-  for (const [fn, def] of Object.entries(PURE)) if (new RegExp(`\\bvm_${fn}\\(`).test(allText)) pureDefs.add(def);
+  if (/vm_udivq|vm_umodq|vm_sdiv|vm_smod|vm_udiv|vm_umod/.test(allText)) { pureDefs.add('VM_DIVK'); }
+  for (const [fn, def] of Object.entries(PURE)) if (def && new RegExp(`\\bvm_${fn}\\(`).test(allText)) pureDefs.add(def);
+  const hotFile = path.join(outDir, 'hot.json');
+  const hotInfo = config.hot || (fs.existsSync(hotFile) ? JSON.parse(fs.readFileSync(hotFile, 'utf8')) : null);
   let sizeInfo = config.sizes || (fs.existsSync(path.join(outDir, 'sizes.json')) ? JSON.parse(fs.readFileSync(path.join(outDir, 'sizes.json'), 'utf8')) : null);
   if (config.prof) {                                            // profile build: every function is wrapped in line marks (inclusive time), results in vm_fprof[] (names in profnames.json)
     const big = sizeInfo ? sizeInfo.sizes : {};
-    const names = [...prog.funcs.keys()].filter((n) => (big[n] || 999) > 260);      // (the wrappers need work RAM, and the small functions are not where time goes)
+    const names = [...prog.funcs.keys()].filter((n) => (big[n] || 999) > (config.profMin || 450));      // (the wrappers need work RAM, and the small functions are not where time goes)
     fs.writeFileSync(path.join(outDir, 'profnames.json'), JSON.stringify(names));
     names.forEach((n, i) => {
       const f = prog.funcs.get(n);
       const ps = Array.from({ length: f.params }, (_, k) => `int a${k}`).join(', ') || 'void', as = Array.from({ length: f.params }, (_, k) => `a${k}`).join(', ');
-      f.text = f.text.replace(`int f_${n}(`, `int f_${n}__b(`) + `int f_${n}(${ps}) { u16 t = vm_lines_now(); int r = f_${n}__b(${as}); vm_fprof[${i}] += vm_lines_now() - t; return r; }\n`;
+      f.text = f.text.replace(`int f_${n}(`, `int f_${n}__b(`) + `int f_${n}(${ps}) { u16 t = vm_lines_now(), sv = vm_child, d; int r; vm_child = 0; r = f_${n}__b(${as}); d = vm_lines_now() - t; vm_fprof[${i}] += d - vm_child; vm_child = sv + d; return r; }\n`;
       f.protoExtra = `int f_${n}__b(${ps});`;
     });
-    prog.header += `extern u16 vm_fprof[${names.length}];\n` + names.map((n) => prog.funcs.get(n).protoExtra).join('\n') + '\n';
+    prog.header += `extern u16 vm_child;\nextern u16 vm_fprof[${names.length}];\n` + names.map((n) => prog.funcs.get(n).protoExtra).join('\n') + '\n';
     prog.rodata += `u16 vm_fprof[${names.length}];\n`;
   }
   const sizesFile = path.join(outDir, 'sizes.json');
-  let plan = sizeInfo ? planBanks(prog.funcs, sizeInfo.sizes, sizeInfo.code, [...free], config.forceBanks, sizeInfo.margin || 0) : { bankOf: new Map([...prog.funcs.keys()].map((n) => [n, 1])), banks: [] };
+  let plan = sizeInfo ? planBanks(prog.funcs, sizeInfo.sizes, sizeInfo.code, [...free], config.forceBanks, sizeInfo.margin || 0, hotInfo) : { bankOf: new Map([...prog.funcs.keys()].map((n) => [n, 1])), banks: [] };
   const attempt = (plan) => {
     const bankOf = plan.bankOf;
     const files = [];
@@ -165,7 +168,7 @@ export function buildGbc(o) {
   const run = (plan, helperSource) => {
     const a = attempt(plan);
     let first = '';
-    if (/vm_udivq|vm_umodq/.test(allText)) {                                    // assembly helpers go into bank 0 with the rest of the arithmetic
+    if (/vm_udivq|vm_umodq|vm_sdiv|vm_smod|vm_udiv|vm_umod/.test(allText)) {                  // assembly helpers go into bank 0 with the rest of the arithmetic
       fs.copyFileSync(path.join(HERE, 'rt', 'vmdiv.s'), path.join(gen, 'vmdiv.s'));
       spawnSync('sdasgb', ['-plosgff', 'vmdiv.rel', 'vmdiv.s'], { cwd: gen });
       first = path.join(gen, 'vmdiv.rel');
@@ -193,7 +196,7 @@ export function buildGbc(o) {
     if (info.code > CODE_LIMIT || (r.status !== 0 && /buffer is too small/.test((r.stdout || '') + (r.stderr || '')))) {
       info.helpers = [...new Set([...fs.readFileSync(mapPath, 'utf8').matchAll(/sm83\.lib\s+\[ (\S+) \]/g)].map((m) => m[1]))];
       fs.writeFileSync(sizesFile, JSON.stringify(info));
-      plan = planBanks(prog.funcs, info.sizes, info.code, [...free], false);
+      plan = planBanks(prog.funcs, info.sizes, info.code, [...free], false, 0, hotInfo);
       r = run(plan, info.helpers);
     }
   }
@@ -203,7 +206,7 @@ export function buildGbc(o) {
     const sz = JSON.parse(fs.readFileSync(sizesFile, 'utf8'));
     sz.margin = (sz.margin || 0) + (info.code - CODE_LIMIT) + 200;
     fs.writeFileSync(sizesFile, JSON.stringify(sz));
-    plan = planBanks(prog.funcs, sz.sizes, sz.code, [...free], false, sz.margin);
+    plan = planBanks(prog.funcs, sz.sizes, sz.code, [...free], false, sz.margin, hotInfo);
     r = run(plan, sz.helpers);
   }
   if (r.status !== 0) throw new Error(`SDCC failed (see ${path.join(outDir, 'sdcc.log')}):\n${((r.stdout || '') + (r.stderr || '')).split('\n').filter((l) => /error|Error|overflow|buffer/.test(l)).slice(0, 12).join('\n')}`);

@@ -23,16 +23,19 @@
 #define A_AUDIO 0xB340u
 #define A_SAVE 0xE000u
 
-u16 vm_oam_w[256];
-u16 vm_bgpal[32], vm_objpal[32];
+extern u16 src_bg[32], src_obj[32];                          // the runtime keeps the colours the game set (RGB555): the VLY-1 words are read back from them (saves 128 bytes of RAM)
 u8 vm_bank = 2;
 u8 vm_faults;
-static u8 oam_dirty[8];
+u8 oam_dirty[8];
 static u8 vm_scx, vm_scy, vm_wx, vm_wy, vm_lcdc_lo;
 static u16 vm_lcdc;
 static u16 au_hz[4]; static u8 au_vol[4], au_ctl[4];
 
 static const u8 c5[16] = {0, 2, 4, 6, 8, 10, 12, 14, 17, 19, 21, 23, 25, 27, 29, 31};     // 0-15 -> 0-31, rounded as vgb.h's rgb()
+static u8 inv5(u8 x) { u8 k; for (k = 0; k < 16; k++) if (c5[k] == x) return k; return 0; }
+static u16 pal12(u16 c) { return (u16)((inv5((c >> 10) & 31) << 8) | (inv5((c >> 5) & 31) << 4) | inv5(c & 31)); }
+int vm_bgpal_get(unsigned i) { return pal12(src_bg[i & 31]); }
+int vm_objpal_get(unsigned i) { return pal12(src_obj[i & 31]); }
 static u16 rgb12(u16 v) { return (u16)(c5[(v >> 8) & 15] | (c5[(v >> 4) & 15] << 5) | (c5[v & 15] << 10)); }
 
 int vm_load_seg(int id, int first) { vm_seg_first[id] = (u16)first; return 0; }
@@ -67,28 +70,16 @@ void vm_frame_end(void) {
         }
     }
 }
-int vm_oam_set(unsigned i, int v) {                   // i: word index into the sprite table
-    if (vm_oam_w[i] != (u16)v) { vm_oam_w[i] = (u16)v; oam_dirty[i >> 5] |= 1 << ((i >> 2) & 7); }
-    return v;
-}
-
-int vm_sprite(int i, int x, int y, int t, int a) {
-    u16 *o = &vm_oam_w[((u8)i & 63) * 4]; u8 s = (u8)i & 63;
-    if (o[0] != (u16)x || o[1] != (u16)y || o[2] != (u16)t || o[3] != (u16)a) { o[0] = (u16)x; o[1] = (u16)y; o[2] = (u16)t; o[3] = (u16)a; oam_dirty[s >> 3] |= 1 << (s & 7); }
-    return 0;
-}
-int vm_msprite(int i, int x, int y) {
-    u16 *o = &vm_oam_w[((u8)i & 63) * 4]; u8 s = (u8)i & 63;
-    if (o[0] != (u16)x || o[1] != (u16)y) { o[0] = (u16)x; o[1] = (u16)y; oam_dirty[s >> 3] |= 1 << (s & 7); }
-    return 0;
-}
-int vm_hide(int i) { u16 *o = &vm_oam_w[((u8)i & 63) * 4]; u8 s = (u8)i & 63; if (o[1] != 0x7FFF) { o[1] = 0x7FFF; oam_dirty[s >> 3] |= 1 << (s & 7); } return 0; }
-int vm_hide_all(void) { u8 i; for (i = 0; i < 64; i++) vm_hide(i); return 0; }
 
 // ---- maps
+extern u8 sh_lo[], sh_at[];                              // the runtime's shadow of the maps: an unchanged cell is recognised here, without the call into the runtime
 static void cell_set(u8 win, unsigned off, int v) {
     u8 c = (u8)((off >> 1) & 31), r = (u8)((off >> 6) & 31);
     u16 t = vm_bgt((u16)v & 0x1FF) | ((u16)v & 0xFE00);
+    u8 attr = ((t >> 12) & 7) | ((t >> 5) & 0x68) | ((t >> 2) & 0x80);
+    unsigned i = ((unsigned)r << 5) + c;
+    if (win) { if (r >= VGB_WIN_ROWS) return; i += 1024; }
+    if (sh_lo[i] == (u8)t && sh_at[i] == attr) return;
     if (win) set_wcell(c, r, t); else set_cell(c, r, t);
 }
 int vm_bg_set(unsigned off, int v) { cell_set(0, off, v); return v; }
@@ -103,8 +94,8 @@ int vm_bg_get(unsigned off) { return cell_get(0, off); }
 int vm_win_get(unsigned off) { return cell_get(1, off); }
 
 // ---- palettes (VLY-1 words are RGB444)
-int vm_bgpal_set(unsigned i, int v) { u16 c; vm_bgpal[i & 31] = (u16)v; c = rgb12((u16)v); bg_pals(&c, (u8)(i & 31), 1); return v; }
-int vm_objpal_set(unsigned i, int v) { u16 c; vm_objpal[i & 31] = (u16)v; c = rgb12((u16)v); obj_pals(&c, (u8)(i & 31), 1); return v; }
+int vm_bgpal_set(unsigned i, int v) { u16 c; c = rgb12((u16)v); bg_pals(&c, (u8)(i & 31), 1); return v; }
+int vm_objpal_set(unsigned i, int v) { u16 c; c = rgb12((u16)v); obj_pals(&c, (u8)(i & 31), 1); return v; }
 
 // ---- audio channels as memory: hz word, volume byte, control byte (bit 7 = sounding, low bits duty)
 static void audio_apply(u8 ch) {
@@ -142,8 +133,8 @@ int vm_peek8(unsigned a) {
     if (a < 0xA000u) return bank_peek8(vm_bank, 0x4000u + (a - 0x8000u));
     if (a >= A_SAVE && a < A_SAVE + 1024u) return save_get8(a - A_SAVE);
     if (a >= A_OAM && a < A_OAM + 512u) { u16 w = vm_oam_w[(a - A_OAM) >> 1]; return (a & 1) ? (w >> 8) : (w & 255); }
-    if (a >= A_BGPAL && a < A_BGPAL + 64u) { u16 w = vm_bgpal[(a - A_BGPAL) >> 1]; return (a & 1) ? (w >> 8) : (w & 255); }
-    if (a >= A_OBJPAL && a < A_OBJPAL + 64u) { u16 w = vm_objpal[(a - A_OBJPAL) >> 1]; return (a & 1) ? (w >> 8) : (w & 255); }
+    if (a >= A_BGPAL && a < A_BGPAL + 64u) { u16 w = vm_bgpal_get((a - A_BGPAL) >> 1); return (a & 1) ? (w >> 8) : (w & 255); }
+    if (a >= A_OBJPAL && a < A_OBJPAL + 64u) { u16 w = vm_objpal_get((a - A_OBJPAL) >> 1); return (a & 1) ? (w >> 8) : (w & 255); }
     if (a >= A_BGMAP && a < A_BGMAP + 2048u) { int w = vm_bg_get(a - A_BGMAP); return (a & 1) ? (w >> 8) & 255 : w & 255; }
     if (a >= A_WINMAP && a < A_WINMAP + 2048u) { int w = vm_win_get(a - A_WINMAP); return (a & 1) ? (w >> 8) & 255 : w & 255; }
     if (a >= A_AUDIO && a < A_AUDIO + 16u) { u8 ch = (u8)((a - A_AUDIO) >> 2), k = (u8)((a - A_AUDIO) & 3); return k == 0 ? au_hz[ch] & 255 : k == 1 ? au_hz[ch] >> 8 : k == 2 ? au_vol[ch] : au_ctl[ch]; }
@@ -155,8 +146,8 @@ int vm_peek(unsigned a) {
     if (a >= A_OAM && a < A_OAM + 512u) return vm_oam_w[(a - A_OAM) >> 1];
     if (a >= A_BGMAP && a < A_BGMAP + 2048u) return vm_bg_get(a - A_BGMAP);
     if (a >= A_WINMAP && a < A_WINMAP + 2048u) return vm_win_get(a - A_WINMAP);
-    if (a >= A_BGPAL && a < A_BGPAL + 64u) return vm_bgpal[(a - A_BGPAL) >> 1];
-    if (a >= A_OBJPAL && a < A_OBJPAL + 64u) return vm_objpal[(a - A_OBJPAL) >> 1];
+    if (a >= A_BGPAL && a < A_BGPAL + 64u) return vm_bgpal_get((a - A_BGPAL) >> 1);
+    if (a >= A_OBJPAL && a < A_OBJPAL + 64u) return vm_objpal_get((a - A_OBJPAL) >> 1);
     if (a >= A_SAVE && a < A_SAVE + 1024u) return save_get(a - A_SAVE);
     return vm_peek8(a) | (vm_peek8(a + 1) << 8);
 }
@@ -165,8 +156,8 @@ int vm_poke8(unsigned a, int v) {
     if (a >= 0xC000u && a < 0xE000u) { *(volatile u8 *)a = b; return v; }
     if (a >= A_SAVE && a < A_SAVE + 1024u) { save_set8(a - A_SAVE, b); return v; }
     if (a >= A_OAM && a < A_OAM + 512u) { unsigned i = (a - A_OAM) >> 1; u16 w = vm_oam_w[i]; vm_oam_set(i, (a & 1) ? ((w & 255) | ((u16)b << 8)) : ((w & 0xFF00) | b)); return v; }
-    if (a >= A_BGPAL && a < A_BGPAL + 64u) { unsigned i = (a - A_BGPAL) >> 1; u16 w = vm_bgpal[i]; vm_bgpal_set(i, (a & 1) ? ((w & 255) | ((u16)b << 8)) : ((w & 0xFF00) | b)); return v; }
-    if (a >= A_OBJPAL && a < A_OBJPAL + 64u) { unsigned i = (a - A_OBJPAL) >> 1; u16 w = vm_objpal[i]; vm_objpal_set(i, (a & 1) ? ((w & 255) | ((u16)b << 8)) : ((w & 0xFF00) | b)); return v; }
+    if (a >= A_BGPAL && a < A_BGPAL + 64u) { unsigned i = (a - A_BGPAL) >> 1; u16 w = vm_bgpal_get(i); vm_bgpal_set(i, (a & 1) ? ((w & 255) | ((u16)b << 8)) : ((w & 0xFF00) | b)); return v; }
+    if (a >= A_OBJPAL && a < A_OBJPAL + 64u) { unsigned i = (a - A_OBJPAL) >> 1; u16 w = vm_objpal_get(i); vm_objpal_set(i, (a & 1) ? ((w & 255) | ((u16)b << 8)) : ((w & 0xFF00) | b)); return v; }
     if (a >= A_BGMAP && a < A_BGMAP + 2048u) { unsigned o = (a - A_BGMAP) & ~1u; int w = vm_bg_get(o); vm_bg_set(o, (a & 1) ? ((w & 255) | (b << 8)) : ((w & 0xFF00) | b)); return v; }
     if (a >= A_WINMAP && a < A_WINMAP + 2048u) { unsigned o = (a - A_WINMAP) & ~1u; int w = vm_win_get(o); vm_win_set(o, (a & 1) ? ((w & 255) | (b << 8)) : ((w & 0xFF00) | b)); return v; }
     if (a >= A_AUDIO && a < A_AUDIO + 16u) {
