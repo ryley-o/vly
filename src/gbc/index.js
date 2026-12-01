@@ -10,17 +10,18 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadProgram, emitProgram, assembleC, layoutBanks } from './program.js';
 import { stitch, BANK } from './rom.js';
+import { scanAnnotations } from './annot.js';
 import { buildTiles, makeLowering } from './assets.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RUNTIME = path.join(HERE, '..', '..', 'runtime', 'gbc');
-const CODE_LIMIT = 32000;               // bytes of bank 0 + 1 (0x0180 .. 0x7FFF is 32,384; headroom for the runtime's own growth)
+const CODE_LIMIT = 32250;               // bytes of bank 0 + 1 (0x0180 .. 0x7FFF is 32,384, all areas counted; headroom for the runtime's own growth)
 const BANK_ROOM = 15800;
 
 export function toolchainAvailable() { const r = spawnSync('sdcc', ['--version'], { encoding: 'utf8' }); return !r.error && spawnSync('python3', ['--version']).status === 0; }
 
 // VM functions that touch the runtime library (bank 1): code running in another bank reaches them through a gate. name -> number of arguments.
-const GATED = { peek: 1, peek8: 1, poke: 2, poke8: 2, copy: 3, fill: 3, select_bank: 1, bg_get: 1, win_get: 1, bg_set: 2, win_set: 2, bgpal_set: 2, objpal_set: 2, bgpal_get: 1, objpal_get: 1, load_seg: 2, clear_bg: 0 };
+const GATED = { peek: 1, peek8: 1, poke: 2, poke8: 2, copy: 3, fill: 3, select_bank: 1, bg_get: 1, win_get: 1, bg_set: 2, win_set: 2, bgpal_set: 2, objpal_set: 2, bgpal_get: 1, objpal_get: 1, load_seg: 2, clear_bg: 0, put_text: 6, tone: 4, tone_off: 1, spr_end: 0, set_cell: 3, fill_cells: 5 };
 const PURE = { sprite: '', msprite: '', hide: '', hide_all: '', oam_set: '', rnd: 'VM_RND', srand: 'VM_RND', fmul: 'VM_FMUL', udiv: 'VM_UDIV', umod: 'VM_UDIV', sdiv: 'VM_SDIV', smod: 'VM_SDIV', shl: 'VM_SHIFT', sar: 'VM_SHIFT', shr: 'VM_SHIFT' };
 
 function mapSizes(mapText) {
@@ -29,8 +30,9 @@ function mapSizes(mapText) {
   syms.sort((a, b) => a[0] - b[0]);
   const sizes = {};
   for (let i = 0; i + 1 < syms.length; i++) if (syms[i][1].startsWith('_f_')) sizes[syms[i][1].slice(3)] = syms[i + 1][0] - syms[i][0];
-  const m = /^_CODE\s+[0-9A-F]+\s+([0-9A-F]+) =/m.exec(mapText);
-  return { sizes, code: m ? parseInt(m[1], 16) : 0 };
+  let code = 0;                                                  // everything linked into banks 0 and 1: code, the gates (HOME) and the start-up and initialised-data copies
+  for (const area of ['_CODE', '_HOME', '_INITIALIZER', '_GSINIT', '_GSFINAL']) { const m = new RegExp(`^${area}\\s+[0-9A-F]+\\s+([0-9A-F]+) =`, 'm').exec(mapText); if (m) code += parseInt(m[1], 16); }
+  return { sizes, code };
 }
 
 function gateText(name, f, bank) {
@@ -93,14 +95,18 @@ export function buildGbc(o) {
   const config = o.config || {};
   const gen = path.join(outDir, 'gen');
   fs.mkdirSync(gen, { recursive: true });
+  const ann = new Map();
   const readFile = (p, from) => {
     const dir = from && !from.startsWith('<') ? path.dirname(path.resolve(path.dirname(entry), from)) : path.dirname(entry);
     const full = path.resolve(dir, p);
-    return /\.(vly|tiles|map|txt)$/i.test(p) ? fs.readFileSync(full, 'utf8') : new Uint8Array(fs.readFileSync(full));
+    if (/\.vly$/i.test(p)) { const t = fs.readFileSync(full, 'utf8'); scanAnnotations(t, ann); return t; }
+    return /\.(tiles|map|txt)$/i.test(p) ? fs.readFileSync(full, 'utf8') : new Uint8Array(fs.readFileSync(full));
   };
-  const ctx = loadProgram(fs.readFileSync(entry, 'utf8'), { filename: path.basename(entry), readFile });
+  const entryText = fs.readFileSync(entry, 'utf8'); scanAnnotations(entryText, ann);
+  for (const [fname, list] of Object.entries(config.hints || {})) ann.set(fname, (ann.get(fname) || []).concat(list));
+  const ctx = loadProgram(entryText, { filename: path.basename(entry), readFile });
   const lowering = makeLowering();
-  const em = emitProgram(ctx, { lower: lowering.lower });
+  const em = emitProgram(ctx, { lower: lowering.lower, ann, checkCache: config.checkCache });
   const banks = layoutBanks(ctx, em.usedAssets);
   const free = []; for (let b = 2; free.length < 40; b++) if (!banks.has(b)) free.push(b);
   const tileBank = free.shift();
@@ -114,12 +120,15 @@ export function buildGbc(o) {
   const pureDefs = new Set(); const allText = [...prog.funcs.values()].map((f) => f.text).join('\n');
   if (/vm_udivq|vm_umodq|vm_sdiv|vm_smod|vm_udiv|vm_umod/.test(allText)) { pureDefs.add('VM_DIVK'); }
   for (const [fn, def] of Object.entries(PURE)) if (def && new RegExp(`\\bvm_${fn}\\(`).test(allText)) pureDefs.add(def);
+  const usesSpr = /\bvm_spr(_begin|_end|_used)?\(/.test(allText);
+  const direct = usesSpr && !config.noDirectSprites && em.notes.every((n) => /^(<std>|std\/)/.test(n.file) || !/^(poke|copy|fill)/.test(n.what)) && !/\bvm_(sprite|msprite|hide)\(|\bvm_oam_\w*\(/.test(allText);      // only std/sprites draws: no table, spr() writes shadow OAM at once
+  const sprCflags = `${usesSpr ? '-DVM_SPR ' : ''}${direct ? '-DVM_DIRECT ' : ''}`;
   const hotFile = path.join(outDir, 'hot.json');
   const hotInfo = config.hot || (fs.existsSync(hotFile) ? JSON.parse(fs.readFileSync(hotFile, 'utf8')) : null);
   let sizeInfo = config.sizes || (fs.existsSync(path.join(outDir, 'sizes.json')) ? JSON.parse(fs.readFileSync(path.join(outDir, 'sizes.json'), 'utf8')) : null);
   if (config.prof) {                                            // profile build: every function is wrapped in line marks (inclusive time), results in vm_fprof[] (names in profnames.json)
     const big = sizeInfo ? sizeInfo.sizes : {};
-    const names = [...prog.funcs.keys()].filter((n) => (big[n] || 999) > (config.profMin || 450));      // (the wrappers need work RAM, and the small functions are not where time goes)
+    const names = [...prog.funcs.keys()].filter((n) => config.profOnly ? config.profOnly.includes(n) : (big[n] || 999) > (config.profMin || 450));      // (the wrappers need work RAM, and the small functions are not where time goes)
     fs.writeFileSync(path.join(outDir, 'profnames.json'), JSON.stringify(names));
     names.forEach((n, i) => {
       const f = prog.funcs.get(n);
@@ -149,7 +158,7 @@ export function buildGbc(o) {
     const b1 = (byBank.get(1) || []).slice();
     const initCall = prog.hasInit ? entryCall('init') : null;
     b1.push(`void game_init(void) {\n  vm_boot();\n${prog.inits.map((x) => '  ' + x).join('\n')}\n${initCall ? `  ${initCall}();` : ''}\n  vm_boot_done();\n}`);
-    b1.push(config.prof ? `void game_frame(void) {\n  vm_prof[0] = vm_lines_now();\n  ${entryCall('frame')}();\n  vm_prof[1] = vm_lines_now();\n  vm_frame_end();\n  vm_prof[2] = vm_lines_now();\n}` : `void game_frame(void) {\n  ${entryCall('frame')}();\n  vm_frame_end();\n}`);
+    b1.push((config.prof || config.profFrame) ? `void game_frame(void) {\n  vm_prof[0] = vm_lines_now();\n  ${entryCall('frame')}();\n  vm_prof[1] = vm_lines_now();\n  vm_frame_end();\n  vm_prof[2] = vm_lines_now();\n}` : `void game_frame(void) {\n  ${entryCall('frame')}();\n  vm_frame_end();\n}`);
     const gateDecl = [], gateDef = [];
     for (const c of usedGates) { const f = prog.funcs.get(c); const ps = Array.from({ length: f.params }, (_, i) => `int a${i}`).join(', ') || 'void'; gateDecl.push(`int gt_${c}(${ps});`); gateDef.push(gateText(c, f, bankOf.get(c))); }
     for (const v of usedVGates) { const n = GATED[v]; const ps = Array.from({ length: n }, (_, i) => `int a${i}`).join(', ') || 'void'; gateDecl.push(`int vg_${v}(${ps});`); gateDef.push(vgateText(v, n)); }
@@ -158,9 +167,10 @@ export function buildGbc(o) {
     const write = (fname, text, flags) => { fs.writeFileSync(path.join(gen, fname), text); if (flags) fs.writeFileSync(path.join(gen, fname + '.flags'), flags); else fs.rmSync(path.join(gen, fname + '.flags'), { force: true }); files.push(path.join(gen, fname)); };
     write('rodata.c', prog.rodata + '\nu8 vgb_cb = 1;\n');
     write('gates.c', `#include "gen.h"\n${gateDef.join('\n')}\n`);
+    files.push(path.join(gen, 'vmcfg.c'));                                                       // the tile tables are read by the assembly OAM builder from any bank: they must sit in bank 0 like the strings
     write('vmpure.c', fs.readFileSync(path.join(gen, 'vmpure.c'), 'utf8'), [...pureDefs].map((d) => `-D${d}`).join(' '));
     write('game_b1.c', `#include "gen.h"\n${b1.join('\n')}\n`);
-    files.push(path.join(gen, 'vgbvm.c'), path.join(gen, 'vmcfg.c'));
+    files.push(path.join(gen, 'vgbvm.c'));
     const link = [];
     for (const [b, texts] of byBank) { if (b === 1) continue; write(`game_b${b}.c`, `#include "gen.h"\n${texts.join('\n')}\n`, `--codeseg BANK${b}`); link.push(`-Wl-b_BANK${b}=0x${(b * 0x10000 + 0x4000).toString(16)}`); }
     return { files, link, top: Math.max(1, ...[...byBank.keys()]) };
@@ -168,10 +178,13 @@ export function buildGbc(o) {
   const run = (plan, helperSource) => {
     const a = attempt(plan);
     let first = '';
+    fs.copyFileSync(path.join(HERE, 'rt', 'vmoam.s'), path.join(gen, 'vmoam.s'));              // the sprite table -> shadow OAM builder (assembly, bank 0)
+    spawnSync('sdasgb', ['-plosgff', 'vmoam.rel', 'vmoam.s'], { cwd: gen });
+    first = path.join(gen, 'vmoam.rel');
     if (/vm_udivq|vm_umodq|vm_sdiv|vm_smod|vm_udiv|vm_umod/.test(allText)) {                  // assembly helpers go into bank 0 with the rest of the arithmetic
       fs.copyFileSync(path.join(HERE, 'rt', 'vmdiv.s'), path.join(gen, 'vmdiv.s'));
       spawnSync('sdasgb', ['-plosgff', 'vmdiv.rel', 'vmdiv.s'], { cwd: gen });
-      first = path.join(gen, 'vmdiv.rel');
+      first += ' ' + path.join(gen, 'vmdiv.rel');
     }
     if (plan.banks.length && helperSource) {            // SDCC's own helpers (multiply, divide, call through hl) are in the library and would land in bank 1: link them into bank 0
       const hd = path.join(gen, 'helpers'); fs.mkdirSync(hd, { recursive: true });
@@ -184,7 +197,7 @@ export function buildGbc(o) {
     const topBank = Math.max(a.top, ...[...banks.keys()], tileBank) + 1;
     let nb = 2; while (nb < topBank) nb *= 2;
     const env = { ...process.env, VGB_INC: gen, VGB_TITLE: (config.title || name).toUpperCase().slice(0, 15), SDCC_OPT: config.sdccOpt || process.env.GBC_SDCC_OPT || '--opt-code-speed --max-allocs-per-node 50000',
-      GAME_CFLAGS: `-DVGB_WIN_ROWS=${winRows} -Dstatic=`, VGB_CFLAGS: `-DVGB_WIN_ROWS=${winRows}`, LINK_FLAGS: a.link.join(' '), FIRST_OBJS: first, MAKEBIN_FLAGS: `-yC -yt 0x1B -ya 1 -yo ${nb}` };
+      GAME_CFLAGS: `-DVGB_WIN_ROWS=${winRows} ${sprCflags}-DVM_SPRITES=${direct ? 1 : (config.sprites || 64)} -Dstatic=`, VGB_CFLAGS: `-DVGB_WIN_ROWS=${winRows}`, LINK_FLAGS: a.link.join(' '), FIRST_OBJS: first, MAKEBIN_FLAGS: `-yC -yt 0x1B -ya 1 -yo ${nb}` };
     const r = spawnSync('bash', [path.join(RUNTIME, 'build.sh'), outDir, name, ...a.files], { env, encoding: 'utf8', maxBuffer: 1 << 26 });
     fs.writeFileSync(path.join(outDir, 'sdcc.log'), (r.stdout || '') + (r.stderr || ''));
     return r;

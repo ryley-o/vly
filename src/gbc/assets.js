@@ -52,6 +52,20 @@ export function makeLowering() {
       const t = em.temp();
       return { c: `(${t} = ${first.c}, g_font_base = ${t}, vm_load_seg(${id}, ${t}))`, impure: true };
     }
+    if (name === 'put_text') {                                        // the character loop in C: one call, the cells written by the VM layer's fast path
+      em.usedGlobals.add('font_base'); em.usedGlobals.add('text_pal');
+      const args = [...e.args, { k: 'id', name: 'font_base', file: e.file, line: e.line, col: e.col }, { k: 'id', name: 'text_pal', file: e.file, line: e.line, col: e.col }];
+      return { c: em.callC('vm_put_text', args), impure: true };
+    }
+    if (name === 'set_cell' || name === 'fill_cells') {                    // std/graphics map writes without a VLY call per cell (the cell code is in the runtime)
+      return { c: em.callC(name === 'set_cell' ? 'vm_set_cell' : 'vm_fill_cells', e.args), impure: true };
+    }
+    if (name === 'spr_begin' || name === 'spr' || name === 'spr_end' || name === 'spr_used') {      // std/sprites with its state in the runtime (a program that reads spr_n itself would see it unset: not done)
+      return { c: em.callC('vm_' + name, e.args), impure: true };
+    }
+    if (name === 'tone' || name === 'tone_off') {                       // the channel registers kept as variables and applied once a frame (std tone() is three decoded pokes)
+      return { c: em.callC(name === 'tone' ? 'vm_tone' : 'vm_tone_off', e.args), impure: true };
+    }
     if (name === 'sprite' || name === 'move_sprite' || name === 'hide_sprite' || name === 'hide_all_sprites') {      // one call into the sprite table instead of four decoded pokes
       const fn = { sprite: 'vm_sprite', move_sprite: 'vm_msprite', hide_sprite: 'vm_hide', hide_all_sprites: 'vm_hide_all' }[name];
       return { c: em.callC(fn, e.args), impure: true };
@@ -67,9 +81,10 @@ function detectSingles(ctx, em, extra) {
   const spriteFns = [];
   const walk = (n, f) => { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) { n.forEach((x) => walk(x, f)); return; } f(n); for (const k of Object.keys(n)) if (k !== 'file') walk(n[k], f); };
   for (const name of em.funcs.keys()) {
-    const sym = ctx.syms.get(name);
+    const sym = ctx.syms.get(name.replace(/__c$/, ''));
+    if (!sym) continue;
     let draws = false; const ids = new Set();
-    walk(sym.node.body, (n) => { if (n.k === 'call' && (n.name === 'sprite' || n.name === 'move_sprite')) draws = true; if (n.k === 'id') ids.add(n.name); });
+    walk(sym.node.body, (n) => { if (n.k === 'call' && (n.name === 'sprite' || n.name === 'move_sprite' || n.name === 'spr')) draws = true; if (n.k === 'id') ids.add(n.name); });
     if (!draws) continue;
     for (const id of ids) {
       out.add(id);
@@ -83,6 +98,10 @@ function detectSingles(ctx, em, extra) {
 export function buildTiles(ctx, em, o) {
   const { segs } = o.lowering;
   const mention = detectSingles(ctx, em, o.config && o.config.spriteTiles);
+  // An 8x8 sprite is an 8x16 object on the Game Boy and needs a blank partner tile. Which tiles are drawn as 8x8 sprites cannot be told from the source (a program adds to a tile number: flame0 + 1),
+  // so every 1x1 tile gets an object copy with a blank partner when the tiles still fit (512); otherwise only the tiles a sprite-drawing function names.
+  let ones = 0, base = 2; for (const sg of segs) { if (sg.kind === 'font') base += 95; else { base += sg.sym.tiles.count; for (const n of sg.sym.tiles.names) if (n.w * n.h === 1) ones++; } }
+  const allSingles = base + 3 * ones + 8 <= 500;
   const gb = [BLANK, BLANK];                  // GB tile 0 blank (cells default to 0), 1 pads so that the first even-aligned art starts even
   const blankSet = new Set([0, 1]);
   const push = (t) => { gb.push(t); return gb.length - 1; };
@@ -104,7 +123,7 @@ export function buildTiles(ctx, em, o) {
       const base = gb.length;
       for (let c = 0; c < w; c++) for (let r = 0; r < h; r++) push(planar(vt(n.index + r * w + c)));
       for (let k = 0; k < w * h; k++) { const r = Math.floor(k / w), c = k % w; bg[n.index + k] = base + c * h + r; obj[n.index + k] = base + c * h + r; }
-      if (w * h === 1 && mention.has(`${sg.sym.name}_${n.name}`)) {      // an 8x16 object with a blank lower half
+      if (w * h === 1 && (allSingles || mention.has(`${sg.sym.name}_${n.name}`))) {      // an 8x16 object with a blank lower half
         if (gb.length % 2) push(BLANK);
         const p = push(planar(vt(n.index))); push(BLANK); obj[n.index] = p;
       }

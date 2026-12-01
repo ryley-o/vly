@@ -2,8 +2,13 @@
 #ifndef VGBVM_H
 #define VGBVM_H
 #include "vgb.h"
-extern u16 vm_oam_w[256];
-extern u8 oam_dirty[8];                 // the VM's sprite table: 64 sprites of x, y, tile, attribute words
+#ifndef VM_SPRITES
+#define VM_SPRITES 64                      // sprites of the VLY-1 table kept (config.sprites: a game that uses fewer saves 8 bytes of RAM each)
+#endif
+extern u16 vm_oam_w[VM_SPRITES * 4];
+extern u8 oam_dirty[(VM_SPRITES + 7) / 8];
+extern u16 vm_gen;
+extern u16 vm_oam_changes, vm_cell_changes, vm_cache_bad, vm_cache_last;   // @cache / @memo / @lerp checking (vly build --target gbc --check-cache)                 // the VM's sprite table: 64 sprites of x, y, tile, attribute words
 int vm_bgpal_get(unsigned i); int vm_objpal_get(unsigned i);   // the VM's palette words (RGB444), read back from the runtime's palettes
 extern u8 vm_bank;                        // what select_bank() last chose
 extern u8 vm_faults;                      // operations the port cannot do (writes to tile RAM, byte writes into cells ...): counted, not performed
@@ -26,7 +31,10 @@ int vm_select_bank(int b);
 unsigned vm_udivq(unsigned a, unsigned char k);
 unsigned vm_umodq(unsigned a, unsigned char k);
 int vm_clear_bg(void);
+int vm_put_text(int map, int col, int row, int s, int font_base, int text_pal);
+int vm_set_cell(int col, int row, int v); int vm_fill_cells(int col, int row, int w, int h, int v); int vm_tone(int ch, int hz, int vol, int duty); int vm_tone_off(int ch);
 int vm_sprite(int i, int x, int y, int t, int a);
+int vm_spr_begin(int first); int vm_spr(int x, int y, int t, int a); int vm_spr_used(void); int vm_spr_end(void);
 int vm_msprite(int i, int x, int y);
 int vm_hide(int i);
 int vm_hide_all(void);

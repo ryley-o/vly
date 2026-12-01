@@ -1,6 +1,7 @@
 // VLY -> C for SDCC (sm83). One VLY value is one C `int` (16 bits on this target): signed compares, arithmetic shifts, wraparound, as in docs/language.md.
 // What cannot be expressed is refused with file:line (see `unsupported`); nothing is guessed.
 import { CompileError } from '../lang/lexer.js';
+import { wrap as wrapAnnotated } from './annot.js';
 
 const w16 = (x) => (x << 16) >> 16;
 const CMP = new Set(['==', '!=', '<', '<=', '>', '>=']);
@@ -21,6 +22,7 @@ export class Emitter {
     this.notes = [];                              // places that fell back to slow generic paths
     this.stats = { pokes: 0, pokesLowered: 0, peeks: 0, peeksLowered: 0, calls: 0 };
     this.regions = null;
+    this.extraRodata = [];                         // { decl, def } pieces the annotations add (interpolation tables)
     this.tileSegs = [];                           // static load_tiles / load_font calls: { kind, first, count, sym }
   }
 
@@ -51,7 +53,10 @@ export class Emitter {
     const decls = this.fn.decls.map((d) => `  int ${d} = 0;`);
     const temps = []; for (let i = 0; i < this.fn.tempMax; i++) temps.push(`  int vt${i};`);
     const params = fn.params.length ? fn.params.map((p, i) => `int p${i}_${p}`).join(', ') : 'void';
-    this.funcs.set(name, { callees: this.fn.callees, params: fn.params.length, proto: `int f_${name}(${params})`, text: `int f_${name}(${params}) {\n${decls.join('\n')}${decls.length ? '\n' : ''}${temps.join('\n')}${temps.length ? '\n' : ''}${body}  return 0;\n}\n`, line: fn.line, file: fn.file });
+    const rec = { callees: this.fn.callees, params: fn.params.length, proto: `int f_${name}(${params})`, text: `int f_${name}(${params}) {\n${decls.join('\n')}${decls.length ? '\n' : ''}${temps.join('\n')}${temps.length ? '\n' : ''}${body}  return 0;\n}\n`, line: fn.line, file: fn.file };
+    const anns = this.o.ann && this.o.ann.get(name);
+    const w = anns && anns.length ? wrapAnnotated(this, name, fn, rec, anns) : null;
+    if (w) { for (const [n, r] of w) this.funcs.set(n, r); } else this.funcs.set(name, rec);
   }
   useFunc(name) { if (!this.funcs.has(name) && !this.queue.includes(name)) this.queue.push(name); }
   temp() { const f = this.fn; const t = f.temps++; if (f.temps > f.tempMax) f.tempMax = f.temps; return `vt${t}`; }
@@ -269,7 +274,7 @@ export class Emitter {
     if (sym.inl !== undefined) return sym.inl;
     sym.inl = null;
     const fn = sym.node;
-    if (this.o.noInline || fn.params.length > 8 || (fn.bank != null)) return null;
+    if (this.o.noInline || fn.params.length > 8 || (fn.bank != null) || (this.o.ann && this.o.ann.has(fn.name))) return null;
     const stmts = fn.body.body;
     if (!stmts.length || stmts.length > 4) return null;
     const retOf = (st) => (st.k === 'return' && st.e ? st.e : st.k === 'block' && st.body.length === 1 && st.body[0].k === 'return' && st.body[0].e ? st.body[0].e : null);

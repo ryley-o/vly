@@ -74,7 +74,7 @@ function cstr(text) {
 }
 
 export function emitProgram(ctx, o = {}) {
-  const em = new Emitter(ctx, { intrinsics: INTRINSICS, assetAddr: (s) => s.vaddr, lower: o.lower });
+  const em = new Emitter(ctx, { intrinsics: INTRINSICS, assetAddr: (s) => s.vaddr, lower: o.lower, ann: o.ann, checkCache: o.checkCache });
   em.initRegions();
   const entry = ['frame'];
   if (ctx.syms.get('init')) entry.unshift('init');
@@ -137,6 +137,7 @@ export function assembleC(ctx, em) {
   }
   const strs = [];
   for (const [text, label] of em.strings) { hdr.push(`extern const char ${label}[];`); strs.push(`const char ${label}[] = "${cstr(text)}";`); }
+  for (const x of em.extraRodata) { hdr.push(x.decl); ro.push(x.def); }
   ro.push(...strs, ...tableDefs, ...flat, ...glob);
   const protos = [...em.funcs.values()].map((f) => `${f.proto};`);
   return { header: hdr.join('\n') + '\n', protos, rodata: ro.join('\n') + '\n', funcs: new Map([...em.funcs].map(([n, f]) => [n, f])), inits, hasInit: !!ctx.syms.get('init') };

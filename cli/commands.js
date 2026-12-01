@@ -174,7 +174,7 @@ function inputText(args) {
 
 export const commands = {
   build: {
-    help: 'vly build [entry] [-o out.vlc] [--asm] [--listing] [--symbols] [--json] [--target gbc [-o dir] [--profile]]\n  Compile a .vly (or assemble a .asm) file into a cartridge.\n  --target gbc compiles the VLY source to C and builds a Game Boy Color ROM (<out>/<name>.gbc and <name>.map) with SDCC and the runtime in runtime/gbc\n  (needs SDCC 4.2 and Python 3). It refuses what it cannot express, with file:line. --profile builds with line marks around the big functions (profnames.json, vm_fprof[] and vm_prof[] in the map: self lines per frame by function). See docs ref-gameboy, "The compiler".',
+    help: 'vly build [entry] [-o out.vlc] [--asm] [--listing] [--symbols] [--json] [--target gbc [-o dir] [--profile] [--check-cache]]\n  Compile a .vly (or assemble a .asm) file into a cartridge.\n  --target gbc compiles the VLY source to C and builds a Game Boy Color ROM (<out>/<name>.gbc and <name>.map) with SDCC and the runtime in runtime/gbc\n  (needs SDCC 4.2 and Python 3). It refuses what it cannot express, with file:line. --profile builds with line marks around the big functions (profnames.json, vm_fprof[] and vm_prof[] in the map: self lines per frame by function). --check-cache runs every @cache/@memo/@lerp-annotated function anyway and counts the runs that disagree with the skip (vm_cache_bad in the map; gbc.test.json then expects it to be 0). See docs ref-gameboy, "The compiler".',
     async run(args) {
       if (args.flags.target !== undefined && args.flags.target !== 'gbc') throw new CliError('--target can only be gbc (build a Game Boy Color ROM)');
       if (args.flags.target === 'gbc') {
@@ -183,11 +183,11 @@ export const commands = {
         const cfg = loadProjectConfig();
         const outDir = path.resolve(args.flags.out || path.join(cfg?._dir || path.dirname(entry), '..', 'build', 'gbc'));
         let r;
-        try { r = buildGbc({ entry, outDir, name: path.basename(entry).replace(/\.[^.]+$/, '') === 'main' ? (cfg?.name || 'game') : path.basename(entry).replace(/\.[^.]+$/, ''), config: { title: cfg?.name, ...(cfg?.gbc || {}), ...(args.flags.profile ? { prof: true } : {}) } }); }
+        try { r = buildGbc({ entry, outDir, name: path.basename(entry).replace(/\.[^.]+$/, '') === 'main' ? (cfg?.name || 'game') : path.basename(entry).replace(/\.[^.]+$/, ''), config: { title: cfg?.name, ...(cfg?.gbc || {}), ...(args.flags.profile ? { prof: true } : {}), ...(args.flags['check-cache'] ? { checkCache: true } : {}) } }); }
         catch (e) { if (e && e.errors) throw new CliError(e.message); throw new CliError(e.message); }
         const rep = r.report;
         let specNote = '';
-        if (cfg?.tests?.length) { const { spec, skipped } = specFromProject(cfg, cfg._dir, r.rom, r.map); const sp = path.join(outDir, 'gbc.test.json'); fs.writeFileSync(sp, JSON.stringify(spec, null, 1)); specNote = `\ntests of vly.json on the ROM: vly test --target gbc ${sp}  (${spec.tests.length} tests${skipped ? `, ${skipped} left out: they look at a picture hash, cycles or saves` : ''})`; }
+        if (cfg?.tests?.length) { const { spec, skipped } = specFromProject(cfg, cfg._dir, r.rom, r.map, { checkCache: !!args.flags['check-cache'] }); const sp = path.join(outDir, 'gbc.test.json'); fs.writeFileSync(sp, JSON.stringify(spec, null, 1)); specNote = `\ntests of vly.json on the ROM: vly test --target gbc ${sp}  (${spec.tests.length} tests${skipped ? `, ${skipped} left out: they look at a picture hash, cycles or saves` : ''})`; }
         const text = `built ${r.rom} (${rep.romBytes} bytes, ${rep.functions.length} functions, code ${rep.codeBytes} bytes${rep.codeBanks.length ? `, ${rep.codeBanks.length} code bank${rep.codeBanks.length === 1 ? '' : 's'}` : ''}, ${rep.tiles} tiles)\nsymbol map: ${r.map} (VLY globals by their VLY names)\n` +
           (rep.notes.length ? `${rep.notes.length} memory accesses use the slow generic address decoder (first: ${rep.notes[0].file}:${rep.notes[0].line})\n` : '') + `test it: vly test --target gbc <spec> --rom ${r.rom} --map ${r.map}` + specNote;
         return { text, data: { rom: r.rom, map: r.map, report: rep }, ok: true, exitCode: 0 };

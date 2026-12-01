@@ -1,27 +1,64 @@
 // vmpure.c: the arithmetic of the VLY language that C does not give (exactly VLY-1's), in bank 0: no calls into the runtime, so it needs no bank gate. Each function is compiled in only if the program uses it (VM_*).
 #include "vgbvm.h"
-u16 vm_oam_w[256];
-extern u8 oam_dirty[8];
+u16 vm_oam_w[VM_SPRITES * 4];
+u16 vm_gen;
+u16 vm_oam_changes, vm_cell_changes, vm_cache_bad, vm_cache_last, vm_oam_drop;      // vm_oam_drop: sprite() calls for a slot beyond the table (the "sprites" hint is too small)
 // ---- the VM sprite table: plain memory writes plus a dirty bit, no calls into the runtime (so no bank gate)
 int vm_sprite(int i, int x, int y, int t, int a) {
-    u16 *o = &vm_oam_w[((u8)i & 63) * 4]; u8 s = (u8)i & 63;
-    if (o[0] != (u16)x || o[1] != (u16)y || o[2] != (u16)t || o[3] != (u16)a) { o[0] = (u16)x; o[1] = (u16)y; o[2] = (u16)t; o[3] = (u16)a; oam_dirty[s >> 3] |= 1 << (s & 7); }
+    u8 s = (u8)i & 63; u16 *o = &vm_oam_w[s * 4]; if (s >= VM_SPRITES) { vm_oam_drop++; return 0; }
+    if (o[0] != (u16)x || o[1] != (u16)y || o[2] != (u16)t || o[3] != (u16)a) { o[0] = (u16)x; o[1] = (u16)y; o[2] = (u16)t; o[3] = (u16)a; oam_dirty[s >> 3] |= 1 << (s & 7); vm_oam_changes++; }
     return 0;
 }
 int vm_msprite(int i, int x, int y) {
-    u16 *o = &vm_oam_w[((u8)i & 63) * 4]; u8 s = (u8)i & 63;
-    if (o[0] != (u16)x || o[1] != (u16)y) { o[0] = (u16)x; o[1] = (u16)y; oam_dirty[s >> 3] |= 1 << (s & 7); }
+    u8 s = (u8)i & 63; u16 *o = &vm_oam_w[s * 4]; if (s >= VM_SPRITES) return 0;
+    if (o[0] != (u16)x || o[1] != (u16)y) { o[0] = (u16)x; o[1] = (u16)y; oam_dirty[s >> 3] |= 1 << (s & 7); vm_oam_changes++; }
     return 0;
 }
-int vm_hide(int i) { u16 *o = &vm_oam_w[((u8)i & 63) * 4]; u8 s = (u8)i & 63; if (o[1] != 0x7FFF) { o[1] = 0x7FFF; oam_dirty[s >> 3] |= 1 << (s & 7); } return 0; }
-int vm_hide_all(void) { u8 i; for (i = 0; i < 64; i++) vm_hide(i); return 0; }
+int vm_hide(int i) { u8 s = (u8)i & 63; u16 *o = &vm_oam_w[s * 4]; if (s >= VM_SPRITES) return 0; if (o[1] != 0x7FFF) { o[1] = 0x7FFF; oam_dirty[s >> 3] |= 1 << (s & 7); vm_oam_changes++; } return 0; }
+#ifdef VM_DIRECT
+extern u8 vm_ob_o, ents_prev;
+int vm_hide_all(void) { u8 i; vm_gen++; for (i = 0; i < 160; i++) *(volatile u8 *)(0xC000 + i) = 0; vm_ob_o = 0; ents_prev = 0; return 0; }          // direct mode: the shadow OAM is the only copy
+#else
+int vm_hide_all(void) { u8 i; vm_gen++; for (i = 0; i < VM_SPRITES; i++) vm_hide(i); return 0; }
+#endif
 
-int vm_oam_set(unsigned i, int v) {                   // i: word index into the sprite table
-    if (vm_oam_w[i] != (u16)v) { vm_oam_w[i] = (u16)v; oam_dirty[i >> 5] |= 1 << ((i >> 2) & 7); }
+int vm_oam_set(unsigned i, int v) {
+    if (i >= VM_SPRITES * 4u) return v;                   // i: word index into the sprite table
+    if (vm_oam_w[i] != (u16)v) { vm_oam_w[i] = (u16)v; oam_dirty[i >> 5] |= 1 << ((i >> 2) & 7); vm_oam_changes++; }
     return v;
 }
 
 // ---- numbers (exactly VLY-1's)
+int vm_spr_n, vm_spr_prev; u8 vm_spr_ready;
+#ifdef VM_SPR
+// std/sprites (spr_begin / spr / spr_end / spr_used) with their state here, called without a bank gate. VM_DIRECT (a program that uses only these, no sprite() / hide_sprite() / OAM pokes):
+// no table, each spr() becomes its objects in shadow OAM at once (vmoam.s); spr_end() (vgbvm.c) closes the frame.
+#ifdef VM_DIRECT
+extern void vm_dspr_begin(void); extern void vm_dspr(void); extern int vm_sx, vm_sy, vm_st, vm_sa; extern u8 ents_thin, ents_phase;
+int vm_spr_begin(int first) { vm_spr_n = first; vm_dspr_begin(); return 0; }
+int vm_spr(int x, int y, int t, int a) {
+    int s;
+    if (vm_spr_n >= 64) return -1;
+    s = vm_spr_n; vm_spr_n++;
+    if (ents_thin && s >= 1 && (u8)((s - 1) & 1) != ents_phase) return s;       // the crowd rule: half of the sprites each frame
+    vm_sx = x; vm_sy = y; vm_st = t; vm_sa = a;
+    vm_dspr();
+    return s;
+}
+#else
+int vm_spr_begin(int first) { vm_spr_n = first; return 0; }
+int vm_spr(int x, int y, int t, int a) {
+    u8 s; u16 *o;
+    if (vm_spr_n >= 64) return -1;
+    s = (u8)vm_spr_n; vm_spr_n++;
+    if (s >= VM_SPRITES) { vm_oam_drop++; return s; }
+    o = &vm_oam_w[s * 4];
+    if (o[0] != (u16)x || o[1] != (u16)y || o[2] != (u16)t || o[3] != (u16)a) { o[0] = (u16)x; o[1] = (u16)y; o[2] = (u16)t; o[3] = (u16)a; oam_dirty[s >> 3] |= 1 << (s & 7); vm_oam_changes++; }
+    return s;
+}
+#endif
+int vm_spr_used(void) { return vm_spr_n; }
+#endif
 #ifdef VM_DIVK
 unsigned vm_da, vm_db, vm_dr16; unsigned char vm_dk, vm_dr, vm_dc;
 extern unsigned vm_div16(void);

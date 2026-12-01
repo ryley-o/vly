@@ -62,10 +62,12 @@ void tone_off(u8 ch) {
     else if (ch == 2) { rNR32 = 0; cur_wave_lvl = 0; }
     else rNR42 = 0x08, rNR44 = 0x80;
 }
+static u16 px_hz[2], px_x[2];
 void tone(u8 ch, u16 hz, u8 vol, u8 duty) {                       // VLY-1's tone(): a note that goes on (same volume and duty) only moves its pitch
     if (vol == 0) { if (st_on[ch]) tone_off(ch); return; }
     if (st_on[ch] && st_vol[ch] == vol && st_duty[ch] == duty) { if (st_hz[ch] != hz) { st_hz[ch] = hz; tone_pitch(ch, hz); } return; }
-    tone_env(ch, hz, vol, duty, 0);
+    if (ch < 2) { if (px_hz[ch] != hz) { px_hz[ch] = hz; px_x[ch] = pulse_x(hz); } tone_x(ch, px_x[ch], vol, duty, 0); }       // a falling volume restarts the note every frame or two: the period of the same pitch is kept
+    else tone_env(ch, hz, vol, duty, 0);
     st_vol[ch] = vol; st_duty[ch] = duty; st_hz[ch] = hz;
 }
 
