@@ -8,7 +8,7 @@ import { commands, CliError } from './commands.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-const BOOLEAN_FLAGS = new Set(['profile', 'check-cache', 'tile', 'accept', 
+const BOOLEAN_FLAGS = new Set(['profile', 'check-cache', 'rebuild', 'tile', 'accept', 
   'new', 'no-sources', 'no-verify', 'no-publish', 'dry-run', 'json', 'ascii', 'listing', 'symbols', 'asm', 'update', 'help', 'quiet', 'verbose', 'all', 'force', 'no-color', 'version', 'markdown', 'hex', 'audio', 'list', 'oam', 'tags',
 ]);
 // flags whose value is optional: `--notes` or `--notes 40`; `--cvd` or `--cvd deutan,gray`

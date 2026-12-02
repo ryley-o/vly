@@ -231,9 +231,18 @@ def run_test(emu, t):
 
 def run_job(job):
     t0 = time.time()
-    emu = Emu(job['rom'], boot=job.get('boot', 260))
+    clean = job.get('clean')
+    emu = Emu(job['rom'], boot=0 if clean else job.get('boot', 260))
     try:
-        results = [run_test(emu, t) for t in job['tests']]
+        if clean:                                            # hold the game's frame() from the very start of main(), wait until it is held, and make THAT the state every test starts from
+            emu.p.hook_register(0, clean['main'], lambda ctx: emu.write(clean['hold'], 1, 1), None)
+            for _ in range(600):
+                emu.tick(1)
+                if emu.read(clean['held'], 2) >= 3:
+                    break
+            emu.p.hook_deregister(0, clean['main'])
+            emu._boot = io.BytesIO(); emu.p.save_state(emu._boot)
+        results = [run_test(emu, dict(t, pokes=list(t.get('pokes', [])) + ([{'addr': clean['hold'], 'value': 0, 'width': 1}] if clean else []))) for t in job['tests']]
     finally:
         emu.close()
     return {'tests': results, 'seconds': round(time.time() - t0, 2)}

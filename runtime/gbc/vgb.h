@@ -164,6 +164,7 @@ extern u8 fade_level;
 
 // ---------------------------------------------------------------- input (VLY-1 button bits)
 extern u8 btn_held, btn_new;
+extern u8 vgb_hold; extern u16 vgb_held;      // test hook (vly port): hold the game's frame() right after init()
 extern u8 vgb_pad_mode, vgb_pad_val;      // test hook (see vly test --target gbc): with vgb_pad_mode set, btn_held comes from vgb_pad_val instead of the joypad
 #define btn(m) (btn_held & (m))
 #define btnp(m) (btn_new & (m))

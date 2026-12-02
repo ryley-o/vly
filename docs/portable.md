@@ -1,6 +1,6 @@
 # The VLY portable profile: one game for VLY-1 and the Game Boy Color
 
-This page is for developers and for agents that write VLY. **It is opt-in.** If you only care about the VLY-1, ignore it: nothing here changes how a VLY-1 game is written, built or tested.
+This page is for developers and for agents that write VLY. **It is opt-in** (`"targets": ["vly1", "gbc"]` in `vly.json` turns the checks on for a project; `vly docs porting-gbc` is the guide for moving a finished game to the Game Boy, with the `vly port` tools). If you only care about the VLY-1, ignore it: nothing here changes how a VLY-1 game is written, built or tested.
 
 A game written in the *portable profile* runs on the VLY-1 as written and builds, with `vly build --target gbc`, into a Game Boy Color ROM that runs at **a good fraction of hand-port speed without the compiler guessing anything**. The idea is one API with two implementations: the std modules below (`std/pool`, `std/hud`, `std/tween`, `std/dcache`) have plain VLY bodies, which is what runs on the VLY-1 and defines the behaviour; the Game Boy compiler recognises the *calls* and replaces them with native loops (C and assembly in `runtime/gbc` and `src/gbc/rt`) that do exactly the same thing faster. The compiler never infers structure from your loops; if you write your own loop it is compiled as it is.
 

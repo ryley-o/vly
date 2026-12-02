@@ -17,5 +17,5 @@ export function specFromProject(cfg, dir, rom, map, opts = {}) {
     if (t.set && Object.keys(t.set).length) o.set = t.set;
     tests.push(o);
   }
-  return { spec: { target: 'gbc', gbc: { rom, map, clock: true, boot: 260 }, tests }, skipped };
+  return { spec: { target: 'gbc', gbc: { rom, map, clock: true, boot: 260, clean: true }, tests }, skipped };
 }

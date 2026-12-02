@@ -3,3 +3,6 @@ games/*/gbc/build/
 runtime/gbc/test/build/
 runtime/gbc/bench/build/
 __pycache__/
+games/*/build/gbc/
+games/*/build/gbc-profile/
+games/*/build/port/

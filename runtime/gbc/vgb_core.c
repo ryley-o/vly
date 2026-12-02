@@ -49,6 +49,7 @@ void screen_on(void) { apply_pos(); rLCDC = 0x80 | lcdc_of(lcd_flags); }
 u8 btn_held, btn_new;
 static const u8 dir_bits[16] = {0, 8, 4, 12, 1, 9, 5, 13, 2, 10, 6, 14, 3, 11, 7, 15};       // Game Boy R,L,U,D (1,2,4,8) -> VLY-1 UP 1, DOWN 2, LEFT 4, RIGHT 8
 static const u8 btn_bits[16] = {0, 16, 32, 48, 128, 144, 160, 176, 64, 80, 96, 112, 192, 208, 224, 240};   // Game Boy A,B,Select,Start (1,2,4,8) -> A 16, B 32, SELECT 128, START 64
+u8 vgb_hold; u16 vgb_held;                              // test hook (vly port): with vgb_hold set the game's frame() is not run (the screen keeps updating), vgb_held counts those frames; a harness holds the game right after init(), then lets it start in exactly the state VLY-1 starts in
 u8 vgb_pad_mode, vgb_pad_val;              // test hook: when vgb_pad_mode is set the pad is not read, btn_held is vgb_pad_val (VLY-1 button bits); `vly test --target gbc` uses it to give a game exactly the recorded buttons of each frame
 static void joy_update(void) {
     u8 d, b, old = btn_held;
@@ -103,6 +104,7 @@ void main(void) {
         OAM_DMA();
         if (!pal_flush()) cells_flush(40);
         apply_pos();
+        if (vgb_hold) { vgb_held++; while (rLY == 144) ; continue; }
         vgb_frame_begin();
         joy_update();
         vgb_started++;

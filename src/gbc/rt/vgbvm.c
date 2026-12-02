@@ -50,6 +50,7 @@ void vm_boot(void) {
     u8 i;
     ents_init(0, 0);
     screen_off();
+    clear_maps();                                                // power-on state: every cell of both maps is tile 0 (the boot ROM leaves its logo in VRAM)
     load_tiles(vm_tile_bank, 0x4000, 0, vm_tile_count);          // (the screen stays off while init() draws: vm_boot_done() switches it on)
     {   static const u16 ramp[4] = {0x0fff, 0x0aaa, 0x0555, 0x0000};          // VLY-1's power-on palettes: a grey ramp in every palette
         for (i = 0; i < 32; i++) { vm_bgpal_set(i, ramp[i & 3]); vm_objpal_set(i, ramp[i & 3]); }

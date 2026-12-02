@@ -22,10 +22,12 @@ import { contrast, parseColor, simulateColor, simulateImage, highlightReport, hi
 import { compare as compareProject, verdict, loadIndex as loadOriginalityIndex, readProjectFiles } from '../src/tools/originality.js';
 import { parseTilesText, tilesFromRGBA, tilesToRGBA, pngToTilesText } from '../src/tools/tiles.js';
 import { runSpecFile, findSpecFiles } from '../src/tools/testrunner.js';
-import { runGbcSpecFile, specTarget, hasGbcSection } from '../src/tools/gbctest.js';
+import { runGbcSpecFile, specTarget, hasGbcSection, gbcUnavailable } from '../src/tools/gbctest.js';
 import { buildGbc, analyzeGbc, toolchainAvailable as gbcToolchain } from '../src/gbc/index.js';
 import { specFromProject } from '../src/gbc/spec.js';
 import { portableProfile } from '../src/tools/portable.js';
+import * as portTools from '../src/tools/port.js';
+import { targetsGbc } from '../src/tools/targets.js';
 import { disassemble } from '../src/asm/disasm.js';
 import { OPS } from '../src/core/isa.js';
 import { validateCartridge, Machine } from '../src/core/machine.js';
@@ -64,6 +66,43 @@ function defaultEntry() {
   if (cfg?.entry) return path.resolve(cfg._dir, cfg.entry);
   for (const c of ['src/main.vly', 'main.vly', 'src/main.asm', 'main.asm']) if (fs.existsSync(c)) return path.resolve(c);
   throw new CliError('no entry file given and none found (looked for vly.json "entry", src/main.vly, main.vly, src/main.asm, main.asm)');
+}
+
+/** The extra work of `vly test` in a project with "targets": ["vly1", "gbc"]: the portable-profile checks (limits fail, the frame rate only warns) and the game's tests on the ROM. */
+async function awareTests(cfg, specFile, args) {
+  const lines = [], data = {}; let pass = 0, fail = 0, skip = 0;
+  const entry = path.resolve(cfg._dir, cfg.entry || 'src/main.vly');
+  const label = `${specFile} :: GBC-aware`;
+  try {
+    const { bytes, stats } = await buildFile(entry);
+    const r = checkCartridge(bytes, { frames: 1800, gbc: true, symbols: undefined, ram: stats?.ram, ...projectInfo(entry) });
+    portableProfile(r, analyzeGbc(entry), { aware: true });
+    const keep = r.checks.filter((c) => c.id.startsWith('portable_') && (c.status === 'fail' || c.status === 'warn' || c.id === 'portable_estimate'));
+    const bad = keep.filter((c) => c.status === 'fail');
+    data.profile = { ok: bad.length === 0, checks: keep.map(({ id, status, message, rating }) => ({ id, status, message, rating })) };
+    if (bad.length) fail++; else pass++;
+    lines.push(`${bad.length ? 'FAIL' : 'PASS'}  ${label} profile (sprites, RAM, tile / palette / cell writes, constructs)`);
+    for (const c of keep) lines.push(`      ${c.status === 'fail' ? 'FAIL' : c.status === 'pass' ? 'INFO' : 'WARN'} ${c.id}: ${c.message}`);
+  } catch (e) { fail++; lines.push(`FAIL  ${label} profile: ${e.message.split('\n')[0]}`); }
+  const why = gbcUnavailable({ python: args.flags.python }) || (gbcToolchain() ? null : 'SDCC 4.2 is not installed (apt-get install sdcc)');
+  if (why) { skip++; lines.push(`SKIP  ${label} ROM tests: ${why.split('\n')[0]}. Install SDCC 4.2 and PyBoy (pip install pyboy) to run the game's tests on the Game Boy ROM; nothing is wrong with the game.`); return { lines, pass, fail, skip, data }; }
+  try {
+    const prj = portTools.loadProject(cfg._dir);
+    const files = portTools.ensureRom(prj, { say: (m) => process.stderr.write(m + '\n') });
+    const { spec } = specFromProject(cfg, cfg._dir, files.rom, files.map, {});
+    if (!spec.tests.length) { skip++; lines.push(`SKIP  ${label} ROM tests: no test of vly.json has expect.words or expect.bytes`); return { lines, pass, fail, skip, data }; }
+    fs.mkdirSync(prj.work, { recursive: true });
+    const sp = path.join(prj.work, 'gbc.test.json');
+    fs.writeFileSync(sp, JSON.stringify(spec));
+    const r = await runGbcSpecFile(sp, { flags: { python: args.flags.python } });
+    for (const t of r.results) {
+      if (t.skipped) { skip++; continue; }
+      if (t.ok) pass++; else fail++;
+      lines.push(`${t.ok ? 'PASS' : 'FAIL'}  ${label} ROM :: ${t.name}`);
+      for (const m of t.failures) lines.push(`      ${m}`);
+    }
+  } catch (e) { fail++; lines.push(`FAIL  ${label} ROM tests: ${e.message.split('\n')[0]}`); }
+  return { lines, pass, fail, skip, data };
 }
 
 function formatBuildError(e) {
@@ -695,6 +734,16 @@ export const commands = {
           if (t.note) out.push(`      ${t.note}`);
         }
       }
+      if (!gbc) {                                                       // "targets": ["vly1", "gbc"]: the portable-profile checks, and the game's tests on the ROM when the toolchain is there
+        for (const f of files) {
+          if (path.basename(f) !== 'vly.json') continue;
+          let cfg; try { cfg = loadProjectConfig(path.dirname(path.resolve(f))); } catch { continue; }
+          let aw; try { aw = targetsGbc(cfg); } catch (e) { throw new CliError(e.message); }
+          if (!aw) continue;
+          const g = await awareTests(cfg, f, args);
+          out.push(...g.lines); pass += g.pass; fail += g.fail; skip += g.skip; all.push({ file: f, gbcAware: g.data });
+        }
+      }
       if (gbc && !pass && !fail) throw new CliError(`${out.join('\n')}\nno Game Boy Color tests ran: a spec needs a "gbc" section (rom and map) and tests with expect.words or expect.bytes (see docs cli, "Game Boy Color tests")`);
       out.push(`\n${pass} passed, ${fail} failed${skip ? `, ${skip} skipped` : ''}${gbc ? ' (on the Game Boy Color ROM)' : ''}`);
       return { text: out.join('\n'), data: { pass, fail, skipped: skip, files: all }, ok: fail === 0, exitCode: fail ? 2 : 0 };
@@ -705,9 +754,12 @@ export const commands = {
     help: 'vly check [cart.vlc|source] [--frames N] [--target gbc | --profile portable] [--ignore id,id] [--input-file path.input [--save file.sav]] [--save-input trace.input] [--json]\n  Quality gates: plays the game with no input, with START, and with a careless player for N frames (default 7200, two\n  minutes), and reports faults, cycle budget, whether it is alive, sound, sprite use, text covered by sprites and variety.\n  Every WARN is a bug to fix or a decision to explain; any FAIL means it is not finished. Exit code 1 on a FAIL.\n  --target gbc adds the limits of a Game Boy Color port (40 objects, 10 a scanline, tiles, RAM, speed, sound channels, ROM size): a game that passes them is a good candidate to port; see docs hardware, "Porting to the Game Boy Color".',
     async run(args) {
       if (!args._[0] && fs.existsSync('vly.json')) { try { const cfg = JSON.parse(fs.readFileSync('vly.json', 'utf8')); if (cfg.entry) args._[0] = cfg.entry; } catch { /* fall through to the error below */ } }
-      const portable = !!args.flags.profile && args._.includes('portable');          // vly check --profile portable
+      let aware = false;                                                       // "targets": ["vly1", "gbc"] in vly.json: the portable-profile checks run by themselves, the frame rate only warns
+      if (!args.flags.profile && !args.flags.target && args._[0] && /\.vly$/.test(args._[0])) { try { aware = targetsGbc(nearestConfig(args._[0])); } catch (e) { throw new CliError(e.message); } }
+      if (aware) { args.flags.target = 'gbc'; }
+      const portable = (!!args.flags.profile && args._.includes('portable')) || aware;          // vly check --profile portable
       if (args.flags.profile && !portable) throw new CliError('--profile can only be portable (the VLY portable profile: see docs portable)');
-      if (portable) { args._ = args._.filter((x) => x !== 'portable'); args.flags.target = 'gbc'; if (!args._[0] && fs.existsSync('vly.json')) { try { const cfg = JSON.parse(fs.readFileSync('vly.json', 'utf8')); if (cfg.entry) args._[0] = cfg.entry; } catch { /* below */ } } }
+      if (portable && !aware) { args._ = args._.filter((x) => x !== 'portable'); args.flags.target = 'gbc'; if (!args._[0] && fs.existsSync('vly.json')) { try { const cfg = JSON.parse(fs.readFileSync('vly.json', 'utf8')); if (cfg.entry) args._[0] = cfg.entry; } catch { /* below */ } } }
       const { rom, built } = await loadCart(args._[0]);
       const frames = int(args.flags.frames ?? 7200);
       if (!(frames >= 600 && frames <= 18000)) throw new CliError('--frames must be 600 to 18000');
@@ -734,13 +786,64 @@ export const commands = {
           add('gbc_compiler_ram', a.ramEstimate > 7900 ? 'fail' : a.ramEstimate > 7600 ? 'warn' : 'pass', `work RAM estimate ${a.ramEstimate} of 8,160 bytes (${a.ramVariables} B of variables, the rest is the runtime and the VM tables${a.window ? ', with the window layer' : ''}); the build refuses above 7,900 (the stack would overflow)`, a.ramEstimate > 7600 ? 'Fewer or smaller arrays; a full-screen window layer costs about 900 B (set "gbc": { "winRows": N } in vly.json to give it fewer rows).' : undefined);
         }
       }
-      if (portable) portableProfile(r, args._[0] && /\.vly$/.test(args._[0]) ? analyzeGbc(args._[0]) : null);
+      if (portable) portableProfile(r, args._[0] && /\.vly$/.test(args._[0]) ? analyzeGbc(args._[0]) : null, { aware });
       const mark = { pass: 'PASS', warn: 'WARN', fail: 'FAIL', info: 'INFO' };
-      let text = `${portable ? 'portable profile: ' : ''}quality check (${Math.round(frames / 60)} s of careless play): ${r.verdict.toUpperCase()}, ${r.summary}\n`;
+      let text = `${aware ? 'GBC-aware (vly.json targets): ' : portable ? 'portable profile: ' : ''}quality check (${Math.round(frames / 60)} s of careless play): ${r.verdict.toUpperCase()}, ${r.summary}\n`;
       for (const c of r.checks) text += `  ${mark[c.status]}  ${c.id}: ${c.message}${c.hint ? `\n        -> ${c.hint}` : ''}\n`;
       return { text, data: r, ok: r.ok, exitCode: r.ok ? 0 : 1 };
     },
   },
+  port: {
+    help: 'vly port <trace|diff|perf|status> [project folder or entry.vly] [--input SPEC | --input-file path.input] [--frames N] [--set var=val,...] [--rom r.gbc --map r.map] [--rebuild] [--json]\n  Moving a finished game to a Game Boy Color ROM (docs porting-gbc). The ROM is built (or reused when newer than the sources) in build/gbc and started from a CLEAN START, so frame 0 of the ROM is frame 0 of VLY-1.\n  trace   [--watch a,b,c]  run both on the same input and compare named state words every game frame: the first divergence with both values, a picture of both, the lines that write the variable\n  diff    [--at 100,300]   side-by-side pictures (VLY-1, ROM, difference) at frames, or at the states the game\'s tests end in, with the pixel difference\n  perf    [--profile]      frames a second, lines of work (154 = one video frame), late frames, the worst frames with their state; with --profile per function\n  status                   the game\'s tests on the ROM, the trace, the pictures, the sizes and the speed in one PASS/FAIL list (the speed is a recommendation, not a failure)\n  Needs SDCC 4.2, Python 3 and PyBoy (pip install pyboy) for the ROM; exit code 1 on a FAIL. Output goes to build/port/.',
+    async run(args) {
+      const sub = args._[0];
+      if (!['trace', 'diff', 'perf', 'status'].includes(sub)) throw new CliError('vly port needs trace, diff, perf or status (vly help port)');
+      const flags = { python: args.flags.python };
+      const say = (m) => process.stderr.write(m + '\n');
+      let prj;
+      try { prj = portTools.loadProject(args._[1]); } catch (e) { throw new CliError(e.message); }
+      const sets = {};
+      for (const kv of String(args.flags.set || '').split(',').filter(Boolean)) { const [k, v] = kv.split('='); sets[k.trim()] = Number(v); }
+      const o = { flags, say, sets, rebuild: !!args.flags.rebuild, profile: !!args.flags.profile, frames: args.flags.frames ? int(args.flags.frames) : undefined,
+        input: args.flags.input ? String(args.flags.input) : undefined, inputFile: args.flags['input-file'] ? String(args.flags['input-file']) : undefined,
+        watch: args.flags.watch ? String(args.flags.watch).split(',').map((x) => x.trim()).filter(Boolean) : undefined, at: args.flags.at ? String(args.flags.at).split(',').map(Number).filter((x) => x >= 0) : undefined, rom: args.flags.rom, map: args.flags.map };
+      try {
+        if (sub === 'status') {
+          const r = await portTools.portStatus(prj, o);
+          const mark = { pass: 'PASS', fail: 'FAIL', info: 'INFO' };
+          let text = `port status of ${prj.cfg.name || prj.name}: ${r.verdict}\n`;
+          for (const c of r.checks) text += `  ${mark[c.status]}  ${c.id}: ${c.message}\n`;
+          return { text, data: r, ok: r.ok, exitCode: r.ok ? 0 : 1 };
+        }
+        portTools.needEmulator(flags);
+        const files = o.rom && o.map ? { rom: path.resolve(o.rom), map: path.resolve(o.map) } : portTools.ensureRom(prj, { rebuild: o.rebuild, profile: sub === 'perf' && o.profile, say });
+        if (sub === 'trace') {
+          const r = await portTools.portTrace(prj, files, o);
+          let text = `trace of ${r.frames} frames (${r.input}), watching ${r.watch.join(', ')}: ${r.match ? 'the ROM matches VLY-1 on every frame' : `DIVERGES at frame ${r.divergence.frame}`}\n`;
+          if (r.divergence) {
+            text += r.divergence.all.map((x) => `  ${x.name.padEnd(14)} VLY-1 ${String(x.vly1).padStart(6)}   ROM ${String(x.rom).padStart(6)}${x.vly1 !== x.rom ? '   <-- differs' : ''}`).join('\n') + '\n';
+            if (r.picture) text += `  picture of both: ${r.picture.side_by_side} (${r.picture.layout}); ${r.picture.differing_pixels} pixels differ\n`;
+            if (r.candidate_writers && r.candidate_writers.length) text += `  lines that write ${r.divergence.differing[0].name}: ${r.candidate_writers.map((w) => `${w.file}:${w.line} (${w.func})`).join(', ')}\n`;
+          }
+          if (r.note) text += `  note: ${r.note}\n`;
+          return { text, data: r, ok: r.ok, exitCode: r.ok ? 0 : 1 };
+        }
+        if (sub === 'diff') {
+          const r = await portTools.portDiff(prj, files, o);
+          let text = 'pictures: VLY-1 against the ROM\n' + r.states.map((s) => `  ${s.name.slice(0, 60).padEnd(60)} frame ${String(s.frame).padStart(4)}: ${s.differing_pixels} of ${s.of} pixels differ (${s.percent}%)  ${s.side_by_side}`).join('\n') + `\n${r.explanation}\n${r.layout}\n`;
+          return { text, data: r, ok: true };
+        }
+        const r = await portTools.portPerf(prj, files, o);
+        let text = `${r.fps} frames a second over ${r.frames} frames of ${r.input}\n  lines of work per frame (154 = one video frame): mean ${r.mean_lines}, p50 ${r.p50_lines}, p95 ${r.p95_lines}, worst ${r.worst_lines}; ${r.late_percent}% of frames late\n`;
+        text += '  worst frames: ' + r.worst_frames.slice(0, 5).map((w) => `#${w.frame} ${w.lines} lines${w.state !== null ? ` (state ${w.state})` : ''}`).join(', ') + '\n';
+        if (r.by_state) text += '  by state: ' + r.by_state.map((s) => `${s.state}: ${s.frames} frames, ${s.fps} fps, mean ${s.mean_lines}`).join('; ') + '\n';
+        if (r.profile) text += `  ${r.profile.note}\n` + r.profile.functions.map((f) => `    ${f.function.padEnd(24)} ${f.lines_per_frame} lines/frame`).join('\n') + '\n';
+        text += `  ${r.note}\n`;
+        return { text, data: r, ok: true };
+      } catch (e) { if (e instanceof portTools.PortError) throw new CliError(e.message); throw e; }
+    },
+  },
+
   import: {
     help: 'vly import <picture.png> [--name hero] [--cell 16x16] [--tile] [-o hero.tiles]\n  Turn a PNG (any size, any colours) into .tiles art. More colours than the hardware allows are reduced by brightness; fully\n  transparent pixels become colour 0. --cell cuts the picture into sprites of that pixel size (hero_0, hero_1, ...), --tile makes\n  8x8 background tiles instead of sprites. Prints the palette to set. Preview with: vly tiles hero.tiles --sheet preview.png',
     async run(args) {

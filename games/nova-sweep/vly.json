@@ -2,6 +2,10 @@
   "name": "nova-sweep",
   "entry": "src/main.vly",
   "out": "build/nova-sweep.vlc",
+  "targets": [
+    "vly1",
+    "gbc"
+  ],
   "tests": [
     {
       "name": "title screen: the window covers the screen",

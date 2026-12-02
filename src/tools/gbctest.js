@@ -211,7 +211,8 @@ export async function runGbcSpecFile(specPath, { flags = {} } = {}) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vly-gbc-'));
     try {
       const jobFile = path.join(tmp, 'job.json'), outFile = path.join(tmp, 'result.json');
-      fs.writeFileSync(jobFile, JSON.stringify({ rom, boot, out: outFile, tests: plan.map((p) => p.job) }));
+      const clean = cfg.clean && syms.main !== undefined && syms.vgb_hold !== undefined && syms.vgb_held !== undefined ? { main: syms.main, hold: syms.vgb_hold, held: syms.vgb_held } : null;       // "clean": every test starts from the state right after init(), as VLY-1 does (docs porting-gbc)
+      fs.writeFileSync(jobFile, JSON.stringify({ rom, boot, clean, out: outFile, tests: plan.map((p) => p.job) }));
       const r = spawnSync(pythonCommand(flags), [HELPER, jobFile], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' }, timeout: (cfg.timeoutSeconds ?? 1800) * 1000 });
       if (r.error || r.status !== 0 || !fs.existsSync(outFile)) throw new Error(`the emulator helper failed (exit ${r.status}${r.error ? `, ${r.error.message}` : ''}):\n${(r.stderr || '').split('\n').filter((l) => l && !/UserWarning|SDL2/.test(l)).slice(-12).join('\n')}`);
       const out = JSON.parse(fs.readFileSync(outFile, 'utf8'));

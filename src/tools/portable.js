@@ -13,7 +13,16 @@ export const PROFILE = {
 const HARD = new Set(['gbc_scanline', 'gbc_scanline_16', 'gbc_cells', 'gbc_palette', 'gbc_tile_writes', 'gbc_compiler_ram', 'gbc_ram', 'gbc_sprite_shape', ]);
 
 /** Rewrite the checks of `r` (result of checkCartridge with gbc: true) for the portable profile; `analysis` is analyzeGbc(source) or null (cartridge given). */
-export function portableProfile(r, analysis) {
+export function portRating(tunedMean, tunedP95) {
+  const compiled = Math.round(tunedMean * ROM_OVER_TUNED);
+  const fps = (lines) => Math.round(600 / Math.max(1, Math.ceil(lines / 154))) / 10;
+  if (compiled <= 154) return { rating: 'easy', compiled_fps: 60, hand_fps: 60, text: 'easy: the compiled ROM (vly build --target gbc) should hold 60 frames a second; ship it' };
+  if (tunedP95 <= 154) return { rating: 'moderate', compiled_fps: fps(compiled), hand_fps: 60, text: `moderate: the compiled ROM should run at about ${fps(compiled)} frames a second; a hand port (docs porting-gbc) could reach 60` };
+  return { rating: 'hard', compiled_fps: fps(compiled), hand_fps: fps(tunedP95), text: `hard: even a hand-tuned port would miss 60 frames a second in 1 frame in 20 (p95 ${tunedP95} lines); the compiled ROM about ${fps(compiled)}: expect a 30-45 frames a second port unless the per-frame work is cut` };
+}
+
+/** opts.aware: the project says "targets": ["vly1", "gbc"] (docs porting-gbc): every limit is a failure except the frame rate, which is only a warning with an estimate and a port-difficulty rating. */
+export function portableProfile(r, analysis, opts = {}) {
   const out = [];
   for (const c of r.checks) {
     if (c.id === 'gbc_estimate') {
@@ -21,6 +30,11 @@ export function portableProfile(r, analysis) {
       if (!m) { out.push({ ...c, id: 'portable_estimate' }); continue; }
       const mean = +m[1], p95 = +m[2], rom = Math.round(mean * ROM_OVER_TUNED);
       const text = `estimated Game Boy frame work of a hand-tuned port: mean ${mean} lines of 154, p95 ${p95}, worst ${m[3]}; the ROM built from the profile's primitives measured ${ROM_OVER_TUNED}x that on NOVA SWEEP, so expect about ${rom} lines a frame here`;
+      if (opts.aware) {
+        const rt = portRating(mean, p95);
+        out.push({ id: 'portable_estimate', status: rt.rating === 'easy' ? 'pass' : 'warn', rating: rt.rating, message: `${text}. Port difficulty ${rt.text}`, hint: rt.rating === 'easy' ? undefined : 'Only a warning: a game below 60 frames a second is still a valid Game Boy port. Measure the real ROM with `vly port perf`.' });
+        continue;
+      }
       if (p95 > 154) out.push({ id: 'portable_estimate', status: 'fail', message: `profile limit exceeded: ${text}: even a hand-tuned port would miss 60 frames a second in 1 frame in 20`, hint: 'Do less per frame: fewer things moving, update only what changed, spread the work over several frames (docs portable: the budget rules).' });
       else if (rom > 154) out.push({ id: 'portable_estimate', status: 'info', message: `${text}: the game will run in the 30-45 frames a second class on the ROM, not at 60` });
       else out.push({ id: 'portable_estimate', status: 'pass', message: text });

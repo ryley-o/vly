@@ -53,7 +53,8 @@ If you can use MCP tools, run `vly mcp` and use `vly_build`, `vly_run` (`screens
 
 1. `vly docs language`: the language (short). 2. `vly docs stdlib`: what you can call. 3. `vly docs workflow`.
 4. `vly docs cli`, `vly docs assembly`, `SPEC.md` (the machine), `CONTRACTS.md` (on-chain) as needed.
-5. **Only if the game should also run on a Game Boy Color** (opt-in; a VLY-1 game ignores this): `vly docs portable`, the portable profile: the limits of both machines in one table, `vly check --profile portable`, and the pool / HUD / tween / draw-cache primitives (`std/pool`, `std/hud`, `std/tween`, `std/dcache`) that run on both. `vly build --target gbc` builds the ROM.
+5. **Only if the game should also run on a Game Boy Color** (opt-in; a VLY-1 game ignores this): `vly docs portable`, the portable profile: the limits of both machines in one table, `vly check --profile portable`, and the pool / HUD / tween / draw-cache primitives (`std/pool`, `std/hud`, `std/tween`, `std/dcache`) that run on both. `vly build --target gbc` builds the ROM. `"targets": ["vly1", "gbc"]` in `vly.json` makes a project GBC-aware (limits fail, frame rate only warns); the default `["vly1"]` flags nothing about the Game Boy.
+6. **Moving a finished game to a Game Boy ROM** (opt-in): `vly docs porting-gbc` and the `vly-gbc-port` skill: compile first (`vly build --target gbc`), measure (`vly port status`), ship the compiled ROM if it is good, otherwise hand port. The store lists a game for VLY-1, the Game Boy, or both; measured fps and "hand port" notes are optional (recommend the creator adds them, never require).
 
 ## The machine in one paragraph
 
