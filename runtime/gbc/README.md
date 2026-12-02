@@ -23,7 +23,7 @@ it calls, and links `crt0`, `vgb_core` (so `rom_copy` sits in bank 0), the game,
 | `test/` | `selftest.c` + `selftest.test.json`: the runtime's own tests, run with `vly test --target gbc` (`test/gbc-runtime.test.js` builds and runs them) |
 | `bench/` | `bench.c` + `bench.py`: the cost of each call (below), `results.txt` |
 
-The game defines `game_init()` and `game_frame()`; the runtime calls `game_init()` once (interrupts on, screen on, blank) and `game_frame()` at the start of each VBlank.
+The game defines `game_init()` and `game_frame()`; the runtime calls `game_init()` once (interrupts on, **screen off**, both maps blank: `main()` does `screen_off(); clear_maps();` before it, because the Game Boy boot ROM leaves its logo in VRAM and VRAM / palette writes are dropped while the screen is on; the checklist is at the top of `vgb.h`: `screen_off`, `clear_maps`, `load_tiles`, `font_base`, `text_pal`, palettes, first screen, `screen_on` last) and `game_frame()` at the start of each VBlank.
 It then calls `sprite_flush()`, counts the frame, and waits for the next VBlank.
 
 ## The API (VLY-1 names and values; `vgb.h` is the reference)

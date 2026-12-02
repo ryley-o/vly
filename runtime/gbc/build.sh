@@ -14,14 +14,15 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$OUT/lib"
 OPT="${SDCC_OPT:---opt-code-speed --max-allocs-per-node 50000}"
 INC="-I$HERE"; for d in $VGB_INC; do INC="$INC -I$d"; done
-LIBOBJS="vgb_gfx vgb_gfx_a vgb_spr vgb_spr_a vgb_ents vgb_ents_a vgb_snd vgb_snd_a vgb_font"
+LIBOBJS="vgb_gfx vgb_gfx_a vgb_spr vgb_spr_a vgb_ents vgb_ents_a vgb_snd vgb_snd_a vgb_font vgb_rand vgb_rand_a"
 need() { [ ! -f "$1" ] || [ "$2" -nt "$1" ] || [ "$HERE/vgb.h" -nt "$1" ]; }
 if need "$OUT/lib/crt0.rel" "$HERE/crt0.s"; then (cd "$OUT/lib" && cp "$HERE/crt0.s" . && sdasgb -plosgff crt0.rel crt0.s); fi
 if need "$OUT/lib/vgb_spr_a.rel" "$HERE/vgb_spr_a.s"; then (cd "$OUT/lib" && cp "$HERE/vgb_spr_a.s" . && sdasgb -plosgff vgb_spr_a.rel vgb_spr_a.s); fi
 if need "$OUT/lib/vgb_gfx_a.rel" "$HERE/vgb_gfx_a.s"; then (cd "$OUT/lib" && cp "$HERE/vgb_gfx_a.s" . && sdasgb -plosgff vgb_gfx_a.rel vgb_gfx_a.s); fi
 if need "$OUT/lib/vgb_snd_a.rel" "$HERE/vgb_snd_a.s"; then (cd "$OUT/lib" && cp "$HERE/vgb_snd_a.s" . && sdasgb -plosgff vgb_snd_a.rel vgb_snd_a.s); fi
+if need "$OUT/lib/vgb_rand_a.rel" "$HERE/vgb_rand_a.s"; then (cd "$OUT/lib" && cp "$HERE/vgb_rand_a.s" . && sdasgb -plosgff vgb_rand_a.rel vgb_rand_a.s); fi
 if need "$OUT/lib/vgb_ents_a.rel" "$HERE/vgb_ents.s"; then (cd "$OUT/lib" && cp "$HERE/vgb_ents.s" vgb_ents_a.s && sdasgb -plosgff vgb_ents_a.rel vgb_ents_a.s); fi
-for f in vgb_core $(echo $LIBOBJS | sed 's/vgb_spr_a//; s/vgb_ents_a//; s/vgb_gfx_a//; s/vgb_snd_a//'); do
+for f in vgb_core $(echo $LIBOBJS | sed 's/vgb_spr_a//; s/vgb_ents_a//; s/vgb_gfx_a//; s/vgb_snd_a//; s/vgb_rand_a//'); do
   if need "$OUT/lib/$f.rel" "$HERE/$f.c"; then sdcc -msm83 $OPT $VGB_CFLAGS $INC -c "$HERE/$f.c" -o "$OUT/lib/$f.rel" 2>&1 | grep -v "^$" || true; fi
 done
 rm -f "$OUT/lib/libvgb.lib"; (cd "$OUT/lib" && sdar -rc libvgb.lib $(for f in $LIBOBJS; do echo $f.rel; done))

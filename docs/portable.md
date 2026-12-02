@@ -133,7 +133,7 @@ Measured (clock mode, lines of 154 per frame; one video frame is 154 lines):
 
 | Game | What it is | Frames a second | Lines a frame (mean / p95) | Notes |
 |---|---|---|---|---|
-| NOVA SWEEP (profile, no annotations) | 20 things, scrolling sky | **38.3** over its first 600 frames (frames take 1 to 2 video frames) | 155 / 218 | its tuned-port estimate was 61 lines |
+| NOVA SWEEP (profile, no annotations) | 20 things, scrolling sky | **38.3** over its first 600 frames (frames take 1 to 2 video frames) | 155 / 218 | its tuned-port estimate was 61 lines; the hand port (`games/nova-sweep/gbc`) measured 33 lines mean, 60 fps |
 | ECHO (VLY-1 source + 5 annotations) | puzzle, many sprite writes | 23.0 | 193 / 969 | hand port 50.3 |
 | STAR RAPTOR (plain VLY) | shooter | 28.5 | 247 / 331 | hand port 56 |
 | TUMBLE (plain VLY) | falling blocks | 43.9 | 142 / 251 | none |

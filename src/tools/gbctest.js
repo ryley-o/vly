@@ -127,6 +127,9 @@ export function gbcUnavailable(flags = {}) {
 }
 
 // ---------------------------------------------------------------- the spec
+/** Counters the compiler's glue keeps (vm_oam_drop: a sprite fell off the sprite table; vm_cache_bad: a wrong annotation): the generated tests expect them to be 0. A hand-made ROM has no such table, so a ROM without the symbol is simply not checked for it (a hand port may define `u16 vm_oam_drop;` to be explicit). */
+export const GUARD_WORDS = ['vm_oam_drop', 'vm_cache_bad'];
+
 export function specTarget(specPath) {
   try { return JSON.parse(fs.readFileSync(specPath, 'utf8')).target || null; } catch { return null; }
 }
@@ -162,6 +165,7 @@ export async function runGbcSpecFile(specPath, { flags = {} } = {}) {
   const wordAt = resolver(syms, widths, 2), byteAt = resolver(syms, widths, 1);
 
   const results = [], plan = [];
+  let guardNoted = false;
   (spec.tests || []).forEach((t, ti) => {
     const name = t.name || '(unnamed)';
     const skip = (note) => results.push({ _i: ti, name, ok: true, skipped: true, failures: [], note });
@@ -190,7 +194,8 @@ export async function runGbcSpecFile(specPath, { flags = {} } = {}) {
         ready = { timeout: timeout ?? 600, conds: Object.entries(conds).map(([k, v]) => { const r = wordAt(k); const w = parseWant(v); return { addr: r.addr, width: r.width, op: w.op, value: w.value }; }) };
       }
       const reads = [], checks = [];
-      for (const [k, want] of Object.entries(ex.words || {})) { const r = wordAt(k); reads.push({ key: `w:${k}`, addr: r.addr, width: r.width }); checks.push({ kind: 'word', key: `w:${k}`, label: k, width: r.width, want: parseWant(want) }); }
+      const skippedGuards = [];
+      for (const [k, want] of Object.entries(ex.words || {})) { if (GUARD_WORDS.includes(k) && syms[k] === undefined) { skippedGuards.push(k); continue; } const r = wordAt(k); reads.push({ key: `w:${k}`, addr: r.addr, width: r.width }); checks.push({ kind: 'word', key: `w:${k}`, label: k, width: r.width, want: parseWant(want) }); }
       for (const [k, want] of Object.entries(ex.bytes || {})) {
         (Array.isArray(want) ? want : [want]).forEach((w, i) => {
           const r = byteAt(k);
@@ -200,7 +205,7 @@ export async function runGbcSpecFile(specPath, { flags = {} } = {}) {
       }
       const shot = eff.screenshot ? path.resolve(dir, eff.screenshot) : (flags['screenshot-dir'] ? path.resolve(String(flags['screenshot-dir']), `${name.replace(/[^\w.-]+/g, '_').slice(0, 60)}.png`) : null);
       if (shot) fs.mkdirSync(path.dirname(shot), { recursive: true });
-      plan.push({ _i: ti, name, job: { name, pokes, ready, buttons, frames, reads, shot, clock }, checks, ready });
+      plan.push({ _i: ti, name, job: { name, pokes, ready, buttons, frames, reads, shot, clock }, checks, ready, note: skippedGuards.length && !guardNoted && (guardNoted = true) ? `${skippedGuards.join(', ')} not in this ROM's map: not checked (a hand port has no sprite table; define \`u16 vm_oam_drop;\` to check it)` : undefined });
     } catch (e) {
       fail(`error: ${e.message}`);
     }
@@ -225,7 +230,7 @@ export async function runGbcSpecFile(specPath, { flags = {} } = {}) {
           const w = c.want, want = w.value & (w.op === '==' || w.op === '!=' ? mask(c.width) : 0xffffffff);
           if (!holds(w.op, got, want)) failures.push(`${c.kind} at ${c.label}: expected ${w.op === '==' ? '' : w.op + ' '}${w.value}, got ${got}`);
         }
-        results.push({ _i: p._i, name: p.name, ok: failures.length === 0, failures, readyAfter: res.readyAfter });
+        results.push({ _i: p._i, name: p.name, ok: failures.length === 0, failures, readyAfter: res.readyAfter, ...(p.note ? { note: p.note } : {}) });
       });
     } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   }

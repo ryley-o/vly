@@ -77,6 +77,30 @@ def side_by_side(a, b, diff, path, scale=2):
     out.save(path)
 
 
+def suspects(emu, syms):
+    """Why a picture of a ROM may differ from VLY-1's although the game is right: what the runtime believes is on the screen against what is in video memory."""
+    out = []
+    if 'sh_lo' not in syms:
+        return out
+    base = syms['sh_lo']
+    bad = [(i % 32, i // 32) for i in range(1024) if emu.mem[base + i] != emu.mem[0x9800 + i]]
+    if bad:
+        cols = [c for c, r in bad]; rows = [r for c, r in bad]
+        logo = all(4 <= c <= 16 and 7 <= r <= 11 for c, r in bad)
+        out.append('%d background cells hold a tile in video memory that the runtime never wrote (columns %d-%d, rows %d-%d)%s: %s' % (
+            len(bad), min(cols), max(cols), min(rows), max(rows), ' - that is where the Game Boy boot logo sits' if logo else '',
+            'game_init must start with screen_off(); clear_maps() (the boot ROM leaves its logo in VRAM), or a write was dropped because the screen was on (docs porting-gbc, game_init checklist)'))
+    used = set(emu.mem[base + i] for i in range(1024)) - {0}
+    for o in emu.oam():
+        if o['tile'] < 256:
+            used.add(o['tile'])
+            if o['h'] == 16: used.add(o['tile'] | 1)
+    empty = sorted(t for t in used if t < 256 and all(emu.mem[0x8000 + t * 16 + k] == 0 for k in range(16)))
+    if empty:
+        out.append('%d tile(s) used on the screen are empty in video memory (%s): load_tiles() ran with the screen on and the write was dropped; call screen_off() first (docs porting-gbc, game_init checklist)' % (len(empty), ', '.join(str(t) for t in empty[:8])))
+    return out
+
+
 def run(job):
     syms = parse_map(job['map'])
     for k in ('vgb_frames', 'vgb_started', 'vgb_frame_begin', 'vgb_frame_end', 'vgb_pad_mode', 'vgb_pad_val'):
@@ -141,6 +165,8 @@ def run(job):
                 if c.get('side'):
                     side_by_side(a_img, b_img, d_img, c['side'])
                 compared[k] = {'differ': cnt, 'box': box, 'pixels': a_img.size[0] * a_img.size[1]}
+                if cnt:
+                    compared[k]['suspects'] = suspects(emu, syms)
         out = {'ok': True, 'frames': n, 'video_frames': video, 'hold': has_hold, 'values': values, 'compare': compared}
         if job.get('lines'):
             out['lines'] = lines

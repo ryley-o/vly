@@ -91,6 +91,8 @@ void main(void) {
     u8 last, dv, ly, v0; u16 lines;
     rIE = 1;                         // VBlank interrupt
     __asm__("ei");
+    screen_off();                    // game_init() is entered with the screen OFF and both maps blank (the boot ROM leaves its logo in VRAM, and a write to VRAM with the screen on is dropped)
+    clear_maps();
     gfx_init();
     spr_init();
     snd_init();

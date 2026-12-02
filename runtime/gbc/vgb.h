@@ -3,8 +3,17 @@
 // allocator, bg_pal / obj_pal with fades, tone / tone_off, btn / btnp, save_get / save_set, banked ROM reads, load_tiles / load_font.
 //
 // The game provides two functions and links with this library; the library provides main():
-//     void game_init(void);     // once, LCD on but blank, interrupts on: load tiles, set palettes, draw the first screen
+//     void game_init(void);     // once, with the screen OFF and both maps blank (main() did screen_off() and clear_maps(); the Game Boy boot ROM leaves its logo in VRAM), interrupts on
 //     void game_frame(void);    // once per frame, started at VBlank
+//
+// game_init CHECKLIST (a hand port; the compiler's glue does the same). VRAM and palette writes are DROPPED SILENTLY while the screen is on, so the order matters:
+//     1. screen_off();           (a no-op when it is already off; do it anyway: it also tells the next reader why)
+//     2. clear_maps();           (blank maps and shadow; main() already did, but a game that redraws a whole screen later calls it again with the screen off)
+//     3. load_tiles(bank, addr, 0, count);   the art, as made by tools/gbc/art2gb.py + mkrom.py (the BLOB_* / TILE_COUNT constants of romdata.h)
+//     4. font_base = FONT_BASE;  (art.h) and text_pal = 1 (or the palette your text uses); load_font(n) if the font is a separate tileset
+//     5. bg_pal(...) / obj_pal(...)  (palettes), then the first screen with set_cell / fill_cells / put_text
+//     6. lcd(LCD_BG | LCD_WIN | LCD_OBJ); screen_on();      the LAST thing: the screen stays off until you turn it on
+// (NOVA SWEEP's hand port, games/nova-sweep/gbc/src/nova.c, is the shortest complete example.)
 //
 // Where it cannot be the same as VLY-1 (and the port has to know), every function below says so. README.md has the cost table.
 #ifndef VGB_H
@@ -233,6 +242,12 @@ void blob_get(u8 bank, u16 base, u8 i, u8 *dst, u16 maxn);   // record i of an "
 
 // ---------------------------------------------------------------- small things
 u16 frames(void);
+// VLY-1's random generator bit for bit (the plain srand / rand16 / rand below are a cheaper xorshift16 that does NOT match VLY-1): use these when the port must play like the VLY-1 game
+void vgb_srand(u16 hi, u16 lo);           // VLY-1's srand(hi, lo); state = hi << 16 | lo, (0, 0) = the power-on state
+u16 vgb_rnd(void);                        // VLY-1's rnd(): xorshift32, returns the high 16 bits (assembly, about 400 cycles)
+u8 vgb_rand(u8 n);                        // VLY-1's rand(n) = umod(rnd(), n), n 1..255
+u8 vgb_mod8(u16 a, u8 m);                 // VLY-1's umod(a, m) for a byte m (1..255): shift and subtract, about 600 cycles
+extern u8 vgb_prng[4];                    // the state, little endian (assembly hot loops read and write it)
 void srand(u16 seed);
 u16 rand16(void);
 u8 rand(u8 n);                            // 0 .. n-1 (n > 0)

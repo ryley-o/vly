@@ -136,3 +136,55 @@ test('vly port trace / perf / diff on TUMBLE: matches frame by frame, reports li
   const d = JSON.parse(vly(['port', 'diff', '--at', '199', '--input', 'A@9000', '--json'], cwd).stdout);
   assert.equal(d.states[0].differing_pixels, 0);
 });
+
+test('vly build --target gbc without -o writes into <project>/build/gbc (where vly port looks), not next to the project', { skip: chain ? false : 'needs SDCC 4.2 and PyBoy', timeout: 600000 }, () => {
+  const parent = tmp();
+  try {
+    const dir = path.join(parent, 'proj');
+    project(dir, {});
+    const r = vly(['build', 'src/main.vly', '--target', 'gbc'], dir);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(fs.existsSync(path.join(dir, 'build', 'gbc', 'small.gbc')), r.stdout);
+    assert.ok(!fs.existsSync(path.join(parent, 'build')), 'nothing is written outside the project');
+  } finally { fs.rmSync(parent, { recursive: true, force: true }); }
+});
+
+test('vly port init makes a hand-port skeleton that builds and boots; its build step passes `vly port status --hand` (the game is still to port)', { skip: chain ? false : 'needs SDCC 4.2 and PyBoy', timeout: 1500000 }, () => {
+  const dir = tmp();
+  try {
+    for (const d of ['src', 'assets', 'tests']) fs.cpSync(path.join(ROOT, 'games', 'nova-sweep', d), path.join(dir, d), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, 'games', 'nova-sweep', 'vly.json'), path.join(dir, 'vly.json'));
+    const i = JSON.parse(vly(['port', 'init', '--json'], dir).stdout);
+    assert.ok(i.created.includes('gbc/build.sh') && i.created.some((f) => /\.c$/.test(f)) && i.created.some((f) => /_a\.s$/.test(f)));
+    assert.ok(i.words.includes('state') && i.words.includes('score') && !i.words.includes('font_base'));
+    assert.match(vly(['port', 'init'], dir).stderr + vly(['port', 'init'], dir).stdout, /already has a build.sh/);
+    const st = JSON.parse(vly(['port', 'status', '--hand', '--json'], dir, 1500000).stdout);
+    const by = Object.fromEntries(st.checks.map((c) => [c.id, c]));
+    assert.equal(by.build.status, 'pass'); assert.equal(by.size.status, 'pass');
+    assert.equal(by.tests.status, 'fail', 'an empty skeleton cannot pass the game\'s tests');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the shipped hand port of NOVA SWEEP (games/nova-sweep/gbc) passes vly port status --hand: tests, trace, exact pictures, 60 frames a second', { skip: chain ? false : 'needs SDCC 4.2 and PyBoy', timeout: 1500000 }, () => {
+  const r = vly(['port', 'status', '--hand', '--json'], path.join(ROOT, 'games', 'nova-sweep'), 1500000);
+  const j = JSON.parse(r.stdout);
+  assert.equal(j.ok, true, r.stdout.slice(0, 900));
+  const by = Object.fromEntries(j.checks.map((c) => [c.id, c]));
+  assert.ok(by.tests.pass >= 5 && by.trace.status === 'pass');
+  assert.ok(by.pictures.states.every((s) => s.differing_pixels === 0));
+  assert.ok(by.speed.perf.fps >= 55 && by.speed.perf.mean_lines < 60, JSON.stringify(by.speed.perf));
+});
+
+test('vly port perf --rom --map --profile on a hand ROM reports lines between marks (GAME_PROF build of the NOVA SWEEP hand port)', { skip: chain ? false : 'needs SDCC 4.2 and PyBoy', timeout: 1500000 }, () => {
+  const out = tmp();
+  try {
+    const cwd = path.join(ROOT, 'games', 'nova-sweep');
+    const b = spawnSync('bash', [path.join(cwd, 'gbc', 'build.sh'), out], { encoding: 'utf8', env: { ...process.env, GAME_PROF: '1' } });
+    assert.equal(b.status, 0, b.stdout + b.stderr);
+    const r = vly(['port', 'perf', '--rom', path.join(out, 'nova-sweep.gbc'), '--map', path.join(out, 'nova-sweep.map'), '--profile', '--frames', '300', '--json'], cwd, 900000);
+    const j = JSON.parse(r.stdout);
+    assert.ok(j.fps >= 55, String(j.fps));
+    assert.ok(j.marks && j.marks.segments.length >= 6 && j.marks.segments[0].from === 'VBlank', JSON.stringify(j.marks));
+    assert.ok(j.marks.segments.every((s) => s.mean_lines >= 0 && s.mean_lines < 154));
+  } finally { fs.rmSync(out, { recursive: true, force: true }); }
+});

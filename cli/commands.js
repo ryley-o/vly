@@ -221,7 +221,7 @@ export const commands = {
         const entry = args._[0] ? path.resolve(args._[0]) : defaultEntry();
         if (!gbcToolchain()) throw new CliError('vly build --target gbc needs SDCC 4.2 (sdcc, sdar, makebin on the PATH) and Python 3: apt-get install sdcc');
         const cfg = loadProjectConfig();
-        const outDir = path.resolve(args.flags.out || path.join(cfg?._dir || path.dirname(entry), '..', 'build', 'gbc'));
+        const outDir = path.resolve(args.flags.out || (cfg?._dir ? path.join(cfg._dir, 'build', 'gbc') : path.join(path.dirname(entry), '..', 'build', 'gbc')));       // <project>/build/gbc, where `vly port` looks too
         let r;
         try { r = buildGbc({ entry, outDir, name: path.basename(entry).replace(/\.[^.]+$/, '') === 'main' ? (cfg?.name || 'game') : path.basename(entry).replace(/\.[^.]+$/, ''), config: { title: cfg?.name, ...(cfg?.gbc || {}), ...(args.flags.profile ? { prof: true } : {}), ...(args.flags['check-cache'] ? { checkCache: true } : {}) } }); }
         catch (e) { if (e && e.errors) throw new CliError(e.message); throw new CliError(e.message); }
@@ -794,10 +794,10 @@ export const commands = {
     },
   },
   port: {
-    help: 'vly port <trace|diff|perf|status> [project folder or entry.vly] [--input SPEC | --input-file path.input] [--frames N] [--set var=val,...] [--rom r.gbc --map r.map] [--rebuild] [--json]\n  Moving a finished game to a Game Boy Color ROM (docs porting-gbc). The ROM is built (or reused when newer than the sources) in build/gbc and started from a CLEAN START, so frame 0 of the ROM is frame 0 of VLY-1.\n  trace   [--watch a,b,c]  run both on the same input and compare named state words every game frame: the first divergence with both values, a picture of both, the lines that write the variable\n  diff    [--at 100,300]   side-by-side pictures (VLY-1, ROM, difference) at frames, or at the states the game\'s tests end in, with the pixel difference\n  perf    [--profile]      frames a second, lines of work (154 = one video frame), late frames, the worst frames with their state; with --profile per function\n  status                   the game\'s tests on the ROM, the trace, the pictures, the sizes and the speed in one PASS/FAIL list (the speed is a recommendation, not a failure)\n  Needs SDCC 4.2, Python 3 and PyBoy (pip install pyboy) for the ROM; exit code 1 on a FAIL. Output goes to build/port/.',
+    help: 'vly port <init|trace|diff|perf|status> [project folder or entry.vly] [--hand | --rom r.gbc --map r.map] [--input SPEC | --input-file path.input] [--frames N] [--set var=val,...] [--rebuild] [--json]\n  Moving a finished game to a Game Boy Color ROM (docs porting-gbc). The ROM is built (or reused when newer than the sources) in build/gbc and started from a CLEAN START, so frame 0 of the ROM is frame 0 of VLY-1.\n  init    [--force]        make the skeleton of a hand port in <project>/gbc: build.sh, src/<name>.c (game_init checklist, the VLY variables as words, vm_oam_drop, the pad, marks), src/<name>_a.s; it builds and boots as it is\n  --hand | --rom r --map m   every command below works on a hand-made ROM too: --hand builds and uses gbc/build.sh\'s ROM (gbc/build/<name>.gbc), --rom/--map take any ROM built on the runtime\n  trace   [--watch a,b,c]  run both on the same input and compare named state words every game frame: the first divergence with both values, a picture of both, the lines that write the variable\n  diff    [--at 100,300]   side-by-side pictures (VLY-1, ROM, difference) at frames, or at the states the game\'s tests end in, with the pixel difference\n  perf    [--profile] [--marks mk0,mk1,..]  frames a second, lines of work (154 = one video frame), late frames, the worst frames with their state; --profile: per function (compiled ROM) or per mark (a hand ROM: u8 globals mk0, mk1, ... the port writes, see docs porting-gbc)\n  status                   the game\'s tests on the ROM, the trace, the pictures, the sizes and the speed in one PASS/FAIL list (the speed is a recommendation, not a failure)\n  Needs SDCC 4.2, Python 3 and PyBoy (pip install pyboy) for the ROM; exit code 1 on a FAIL. Output goes to build/port/.',
     async run(args) {
       const sub = args._[0];
-      if (!['trace', 'diff', 'perf', 'status'].includes(sub)) throw new CliError('vly port needs trace, diff, perf or status (vly help port)');
+      if (!['init', 'trace', 'diff', 'perf', 'status'].includes(sub)) throw new CliError('vly port needs init, trace, diff, perf or status (vly help port)');
       const flags = { python: args.flags.python };
       const say = (m) => process.stderr.write(m + '\n');
       let prj;
@@ -806,8 +806,12 @@ export const commands = {
       for (const kv of String(args.flags.set || '').split(',').filter(Boolean)) { const [k, v] = kv.split('='); sets[k.trim()] = Number(v); }
       const o = { flags, say, sets, rebuild: !!args.flags.rebuild, profile: !!args.flags.profile, frames: args.flags.frames ? int(args.flags.frames) : undefined,
         input: args.flags.input ? String(args.flags.input) : undefined, inputFile: args.flags['input-file'] ? String(args.flags['input-file']) : undefined,
-        watch: args.flags.watch ? String(args.flags.watch).split(',').map((x) => x.trim()).filter(Boolean) : undefined, at: args.flags.at ? String(args.flags.at).split(',').map(Number).filter((x) => x >= 0) : undefined, rom: args.flags.rom, map: args.flags.map };
+        watch: args.flags.watch ? String(args.flags.watch).split(',').map((x) => x.trim()).filter(Boolean) : undefined, at: args.flags.at ? String(args.flags.at).split(',').map(Number).filter((x) => x >= 0) : undefined, rom: args.flags.rom, map: args.flags.map, hand: !!args.flags.hand, marks: args.flags.marks ? String(args.flags.marks).split(',').map((x) => x.trim()).filter(Boolean) : undefined };
       try {
+        if (sub === 'init') {
+          const r = await portTools.portInit(prj, { force: !!args.flags.force });
+          return { text: `hand port skeleton for ${prj.cfg.name || prj.name}:\n  ${r.created.join('\n  ')}\nthe VLY variables found: ${r.words.length} words${r.bytes.length ? `, ${r.bytes.length} bytes` : ''}${r.arrays.length ? `, ${r.arrays.length} arrays (declare them yourself)` : ''}; window rows ${r.window_rows}; tileset ${r.tileset} (${r.singles} 1x1 tiles in the sprite-singles list: trim it)\nnext: ${r.next}\n`, data: r, ok: true };
+        }
         if (sub === 'status') {
           const r = await portTools.portStatus(prj, o);
           const mark = { pass: 'PASS', fail: 'FAIL', info: 'INFO' };
@@ -816,13 +820,13 @@ export const commands = {
           return { text, data: r, ok: r.ok, exitCode: r.ok ? 0 : 1 };
         }
         portTools.needEmulator(flags);
-        const files = o.rom && o.map ? { rom: path.resolve(o.rom), map: path.resolve(o.map) } : portTools.ensureRom(prj, { rebuild: o.rebuild, profile: sub === 'perf' && o.profile, say });
+        const files = o.rom && o.map ? { rom: path.resolve(o.rom), map: path.resolve(o.map) } : o.hand ? portTools.ensureHandRom(prj, { rebuild: o.rebuild, say }) : portTools.ensureRom(prj, { rebuild: o.rebuild, profile: sub === 'perf' && o.profile, say });
         if (sub === 'trace') {
           const r = await portTools.portTrace(prj, files, o);
           let text = `trace of ${r.frames} frames (${r.input}), watching ${r.watch.join(', ')}: ${r.match ? 'the ROM matches VLY-1 on every frame' : `DIVERGES at frame ${r.divergence.frame}`}\n`;
           if (r.divergence) {
             text += r.divergence.all.map((x) => `  ${x.name.padEnd(14)} VLY-1 ${String(x.vly1).padStart(6)}   ROM ${String(x.rom).padStart(6)}${x.vly1 !== x.rom ? '   <-- differs' : ''}`).join('\n') + '\n';
-            if (r.picture) text += `  picture of both: ${r.picture.side_by_side} (${r.picture.layout}); ${r.picture.differing_pixels} pixels differ\n`;
+            if (r.picture) text += `  picture of both: ${r.picture.side_by_side} (${r.picture.layout}); ${r.picture.differing_pixels} pixels differ\n` + (r.picture.suspects || []).map((x) => `  suspect: ${x}\n`).join('');
             if (r.candidate_writers && r.candidate_writers.length) text += `  lines that write ${r.divergence.differing[0].name}: ${r.candidate_writers.map((w) => `${w.file}:${w.line} (${w.func})`).join(', ')}\n`;
           }
           if (r.note) text += `  note: ${r.note}\n`;
@@ -830,13 +834,15 @@ export const commands = {
         }
         if (sub === 'diff') {
           const r = await portTools.portDiff(prj, files, o);
-          let text = 'pictures: VLY-1 against the ROM\n' + r.states.map((s) => `  ${s.name.slice(0, 60).padEnd(60)} frame ${String(s.frame).padStart(4)}: ${s.differing_pixels} of ${s.of} pixels differ (${s.percent}%)  ${s.side_by_side}`).join('\n') + `\n${r.explanation}\n${r.layout}\n`;
+          let text = 'pictures: VLY-1 against the ROM\n' + r.states.map((s) => `  ${s.name.slice(0, 60).padEnd(60)} frame ${String(s.frame).padStart(4)}: ${s.differing_pixels} of ${s.of} pixels differ (${s.percent}%)  ${s.side_by_side}` + (s.suspects ? s.suspects.map((x) => `\n      suspect: ${x}`).join('') : '')).join('\n') + `\n${r.explanation}\n${r.layout}\n`;
           return { text, data: r, ok: true };
         }
         const r = await portTools.portPerf(prj, files, o);
         let text = `${r.fps} frames a second over ${r.frames} frames of ${r.input}\n  lines of work per frame (154 = one video frame): mean ${r.mean_lines}, p50 ${r.p50_lines}, p95 ${r.p95_lines}, worst ${r.worst_lines}; ${r.late_percent}% of frames late\n`;
         text += '  worst frames: ' + r.worst_frames.slice(0, 5).map((w) => `#${w.frame} ${w.lines} lines${w.state !== null ? ` (state ${w.state})` : ''}`).join(', ') + '\n';
         if (r.by_state) text += '  by state: ' + r.by_state.map((s) => `${s.state}: ${s.frames} frames, ${s.fps} fps, mean ${s.mean_lines}`).join('; ') + '\n';
+        if (r.marks) text += `  ${r.marks.note}\n` + r.marks.segments.map((m) => `    ${m.from.padEnd(8)} -> ${m.mark.padEnd(6)} mean ${String(m.mean_lines).padStart(6)} lines, worst ${m.worst_lines}`).join('\n') + '\n';
+        if (r.profile_note) text += `  ${r.profile_note}\n`;
         if (r.profile) text += `  ${r.profile.note}\n` + r.profile.functions.map((f) => `    ${f.function.padEnd(24)} ${f.lines_per_frame} lines/frame`).join('\n') + '\n';
         text += `  ${r.note}\n`;
         return { text, data: r, ok: true };
