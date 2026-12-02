@@ -566,10 +566,10 @@ export const commands = {
       let verify = { ok: true, lines: [] };
       if (!args.flags['no-verify']) verify = await verifyPublished(site, j, rom);
       if (j.edit_token) fs.writeFileSync(stateFile, JSON.stringify({ site, game_id: j.game_id, edit_token: j.edit_token, play_url: j.play_url }, null, 2) + '\n');
-      const text = `${body.game_id ? 'revised' : 'published'} ${j.title} (revision ${j.revision})\nplay:  ${j.play_url}\nbuy:   ${j.buy_url}  (not on sale yet: promise no price or date)\nexpires: ${j.expires_at ? j.expires_at.slice(0, 10) : 'never'}${j.edit_token ? '\nthe edit token is saved in .vly-publish.json (keep it out of git); run this command again to revise' : ''}`;
+      const text = `${body.game_id ? 'revised' : 'published'} ${j.title} (revision ${j.revision})\nplay:  ${j.play_url}\nconsole: ${j.console_url || j.buy_url}  (the "Get a VLY-1" page: games are free, and no console is on sale yet, so promise no price or date)\nexpires: ${j.expires_at ? j.expires_at.slice(0, 10) : 'never'}${j.edit_token ? '\nthe edit token is saved in .vly-publish.json (keep it out of git); run this command again to revise' : ''}`;
       const full = text + (verify.lines.length ? '\n' + verify.lines.join('\n') : '');
       if (!verify.ok) throw new CliError(`${full}\nThe game was published, but the link did not verify. Do not hand the link over yet: retry (vly publish again), or give the person the offline file (vly export).`);
-      return { text: full, data: { play_url: j.play_url, buy_url: j.buy_url, game_id: j.game_id, revision: j.revision, expires_at: j.expires_at, warnings: j.warnings || [], verified: !args.flags['no-verify'] } };
+      return { text: full, data: { play_url: j.play_url, console_url: j.console_url || j.buy_url, buy_url: j.buy_url || j.console_url, game_id: j.game_id, revision: j.revision, expires_at: j.expires_at, warnings: j.warnings || [], verified: !args.flags['no-verify'] } };
     },
   },
 
