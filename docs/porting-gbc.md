@@ -7,6 +7,8 @@ Two ways to develop, chosen per project in `vly.json`:
 1. **VLY-only** (the default, `"targets": ["vly1"]`): nothing about the Game Boy is ever checked, printed or flagged. Write the game you want.
 2. **GBC-aware** (`"targets": ["vly1", "gbc"]`): `vly check` and `vly test` also run the portable-profile checks (`vly docs portable`): sprite, RAM, tile, palette and map-cell incompatibilities, and constructs a ROM cannot express, are **failures**; the frame rate is **only a warning**, with an estimate and a port-difficulty rating (easy / moderate / hard). `vly test` also runs the game's tests on the ROM when SDCC 4.2 and PyBoy are installed (and says clearly that it skipped them when they are not). Turn it on when the person wants the Game Boy version, from the first line of the game: it is far cheaper than finding out at the end.
 
+**Listing a Game Boy ROM in the store.** The ROM is offered as a download only (no cartridges). ROMs built with the runtime carry the Nintendo logo bytes and a correct header checksum, which an original Game Boy Color checks at power-on, so they are listed as hardware compatible. A ROM without them is still accepted but shown as **Game Boy Color (emulator only)**, and every Game Boy listing says the game is unofficial (not made, licensed or endorsed by Nintendo). Nothing here is required for a listing.
+
 ## The decision path
 
 ```
