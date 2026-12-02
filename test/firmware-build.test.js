@@ -24,6 +24,8 @@ for (const [board, display, lcd] of [['pico2', 'parallel', 'ili9488'], ['pico2',
     assert.equal(out.status, 0, out.stdout.slice(-2000) + out.stderr.slice(-2000));
     assert.doesNotMatch(out.stdout + out.stderr, /warning:/, 'the firmware builds without warnings');
     assert.ok(fs.statSync(path.join(dir, 'vly1.uf2')).size > 10_000);
+    const cartBytes = fs.statSync(cart).size;
+    assert.ok(fs.statSync(path.join(dir, 'vly1.uf2')).size > cartBytes * 2, 'the cartridge is inside the firmware image (a UF2 holds 256 bytes of image in each 512-byte block)');
     const size = execFileSync('arm-none-eabi-size', [path.join(dir, 'vly1.elf')], { encoding: 'utf8' }).trim().split('\n')[1].trim().split(/\s+/).map(Number);
     const ram = size[1] + size[2];
     assert.ok(ram < (board === 'pico2' ? 400_000 : 200_000), `RAM use ${ram} bytes`);

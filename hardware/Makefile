@@ -19,7 +19,7 @@ test: build/test_host
 # Type-checks the RP2040 firmware against small stand-in headers for the Pico SDK (see rp2040/mock/).
 # This proves the code is consistent with the API as we understand it, not that it works on a board.
 check-rp2040: rp2040/main.c device.c
-	$(CC) -std=gnu99 -fsyntax-only -Wall -Wextra -I rp2040/mock -I rp2040 -I . rp2040/main.c
+	$(CC) -std=gnu99 -fsyntax-only -Wall -Wextra -DVLY_CART_PLACEHOLDER -I rp2040/mock -I rp2040 -I . rp2040/main.c
 	$(CC) -std=gnu99 -fsyntax-only -Wall -Wextra -I . device.c
 
 clean:

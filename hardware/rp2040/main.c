@@ -19,7 +19,11 @@
 
 #include "config.h"
 #include "device.h"
-#include "cart.h"
+#ifdef VLY_CART_PLACEHOLDER
+#include "cart_placeholder.h"   /* type-check only: no cartridge */
+#else
+#include "cart.h"                /* generated into the build folder from -DVLY_CART */
+#endif
 #include "../../c/boot_rom.h"
 
 #if LCD_PARALLEL

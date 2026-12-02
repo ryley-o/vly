@@ -8,7 +8,9 @@
 | `rp2040/mock/` | stand-in Pico SDK headers used only to type-check the firmware on a normal computer |
 | `tools/vlc2c.js` | turns a `.vlc` cartridge into a C header that stays in flash |
 | `bom.csv`, `cost.mjs` | bill of materials with prototype and 1,000-unit prices and how sure each is; `node hardware/cost.mjs` totals it |
-| `enclosure/` | printable prototype shell for a Bambu A1 mini (OpenSCAD): shells, cartridge, buttons |
+| `build-guide.html` | source of the stage 1 build guide (solder, wire, test, print); the PDF is `docs/vly1-stage1-build-guide.pdf` in the product repository |
+| `firmware/` | ready-to-flash `.uf2` images for the stage 1 breadboard (HX8357D display; a backup for ILI9488) |
+| `enclosure/` | printable prototype shell for a Bambu A1 mini (OpenSCAD): shells, cartridge, buttons, and `fit-test.scad`, a flat plate that checks the real parts before the shell is printed |
 
 ```sh
 make -C hardware test            # device loop vs the reference renderer, on this computer

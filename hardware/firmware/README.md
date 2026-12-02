@@ -1,0 +1,11 @@
+# Stage 1 firmware images (Raspberry Pi Pico 2)
+
+Ready to flash: hold BOOTSEL, plug the USB cable in, drop the file on the drive that appears. Both images run the VLY-1 boot logo and then ECHO.
+
+| File | Display controller | Use |
+|---|---|---|
+| `vly1-stage1-hx8357d.uf2` | HX8357D (Adafruit 3.5" breakout, ID 2050) | the one to try first |
+| `vly1-stage1-ili9488-backup.uf2` | ILI9488 | only if the first one gives a white or garbled picture |
+
+Pins are the ones in `rp2040/config.h` (data GP10-GP17, WR GP18, C/D GP19, CS GP20, RST GP21, backlight GP22, audio GP26, buttons GP2-GP9).
+Built with Pico SDK 2.1.1, `-DPICO_BOARD=pico2 -DVLY_DISPLAY=parallel`, cartridge `echo` rev 7. Never run on a real board yet.
