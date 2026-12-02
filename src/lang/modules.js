@@ -989,11 +989,224 @@ func pl_step(dir, run, jump_pressed, jump_held) {
 func pl_bounce() { pl_vy = -1024; pl_fy = 0; pl_ground = 0; pl_coyote = 0; pl_stomp_t = 6; }
 `;
 
+const POOL_SOURCE = `
+// std/pool: a pool of N things (bullets, enemies, items) in one byte array, with the loops a shooter needs. Part of the VLY portable profile (docs portable):
+// the same code runs on VLY-1 and, lowered to the runtime's native loops, on a Game Boy Color.
+//   import "std/pool";
+//   byte bullets[8 * POOL_STRIDE];                 // 8 things; one thing is POOL_STRIDE (12) bytes
+//   func frame() {
+//     pool_update(bullets, 8);                     // move every live thing by its velocity; one that leaves -64..191 on either axis dies
+//     var r = pool_collide(bullets, 8, enemies, 8, 0, 0, 6, 8, 0, 0, 12, 12);   // first (bullet, enemy) pair whose boxes overlap: r = bullet * 256 + enemy, or -1
+//     var i = pool_overlap(bullets, 8, ex, ey, 12, 12, 6, 8);   // first live thing whose 6x8 box overlaps the 12x12 box at (ex, ey), or -1
+//     if (i >= 0) { pool_kill(bullets, i); }
+//     spr_begin(0);  pool_draw(bullets, 8, TILE_SHOT, 5, 0);    // one sprite per live thing: tile + kind * kstep
+//     spr_end();
+//   }
+// A thing: byte 0 ON (0 = free), 1 KIND, 2 XB and 4 YB (pixel position + 64, so a byte holds -64..191), 3 XF and 5 YF (sixteenths of a pixel, 0-15),
+// 6 VX and 7 VY (signed bytes, sixteenths of a pixel a frame: -128..127 is up to 8 pixels a frame), 8-11 A B C D (yours). Read a position with pool_x / pool_y
+// (pixels), write fields with poke8(p + i * POOL_STRIDE + POOL_A, v) or, in your own loops, with a byte array of your own. Pixels, kinds and boxes are plain integers.
+import "std/sprites";
+const POOL_STRIDE = 12; const POOL_ON = 0; const POOL_KIND = 1; const POOL_XB = 2; const POOL_XF = 3; const POOL_YB = 4; const POOL_YF = 5;
+const POOL_VX = 6; const POOL_VY = 7; const POOL_A = 8; const POOL_B = 9; const POOL_C = 10; const POOL_D = 11;
+func pool_clear(p, n) { var i = 0; while (i < n * 12) { poke8(p + i, 0); i++; } return 0; }
+// Put a thing in the first free place: returns its index, or -1 when the pool is full or x, y are outside -64..191. vx, vy: sixteenths of a pixel a frame (-128..127).
+func pool_spawn(p, n, kind, x, y, vx, vy) {
+  var xb = x + 64; var yb = y + 64;
+  if (xb < 0 || xb > 255 || yb < 0 || yb > 255) { return -1; }
+  var i = 0;
+  while (i < n) {
+    var a = p + i * 12;
+    if (peek8(a) == 0) {
+      poke8(a, 1); poke8(a + 1, kind); poke8(a + 2, xb); poke8(a + 3, 0); poke8(a + 4, yb); poke8(a + 5, 0);
+      poke8(a + 6, vx & 255); poke8(a + 7, vy & 255); poke8(a + 8, 0); poke8(a + 9, 0); poke8(a + 10, 0); poke8(a + 11, 0);
+      return i;
+    }
+    i++;
+  }
+  return -1;
+}
+// Like pool_spawn with the position in sixteenths of a pixel (x16 = pixels * 16 + fraction), for things that already keep their position that way.
+func pool_spawn16(p, n, kind, x16, y16, vx, vy) {
+  var xb = (x16 >> 4) + 64; var yb = (y16 >> 4) + 64;
+  if (xb < 0 || xb > 255 || yb < 0 || yb > 255) { return -1; }
+  var i = 0;
+  while (i < n) {
+    var a = p + i * 12;
+    if (peek8(a) == 0) {
+      poke8(a, 1); poke8(a + 1, kind); poke8(a + 2, xb); poke8(a + 3, x16 & 15); poke8(a + 4, yb); poke8(a + 5, y16 & 15);
+      poke8(a + 6, vx & 255); poke8(a + 7, vy & 255); poke8(a + 8, 0); poke8(a + 9, 0); poke8(a + 10, 0); poke8(a + 11, 0);
+      return i;
+    }
+    i++;
+  }
+  return -1;
+}
+func pool_kill(p, i) { poke8(p + i * 12, 0); return 0; }
+func pool_x(p, i) { return peek8(p + i * 12 + 2) - 64; }
+func pool_y(p, i) { return peek8(p + i * 12 + 4) - 64; }
+func pool_set(p, i, x, y) { var a = p + i * 12; poke8(a + 2, x + 64); poke8(a + 3, 0); poke8(a + 4, y + 64); poke8(a + 5, 0); return 0; }
+// The first pair (a live thing of A, then a live thing of B; lowest a, then lowest b) whose boxes overlap, as a * 256 + b, or -1. A thing's box is its position plus (ax, ay), aw wide and ah high
+// (bx, by, bw, bh for B). Kill what you find and ask again to deal with every hit: while ((r = pool_collide(...)) >= 0) { ... }
+func pool_collide(a, na, b, nb, ax, ay, aw, ah, bx, by, bw, bh) {
+  var i = 0;
+  while (i < na) {
+    var qa = a + i * 12;
+    if (peek8(qa) != 0) {
+      var xa = peek8(qa + 2) - 64 + ax; var ya = peek8(qa + 4) - 64 + ay;
+      var j = 0;
+      while (j < nb) {
+        var qb = b + j * 12;
+        if (peek8(qb) != 0) {
+          var xb = peek8(qb + 2) - 64 + bx; var yb = peek8(qb + 4) - 64 + by;
+          if (xa < xb + bw && xb < xa + aw && ya < yb + bh && yb < ya + ah) { return i * 256 + j; }
+        }
+        j++;
+      }
+    }
+    i++;
+  }
+  return -1;
+}
+// Kill every live thing whose pixel position is outside the box x0..x1, y0..y1 (a bullet that left the playfield).
+func pool_cull(p, n, x0, y0, x1, y1) {
+  var i = 0;
+  while (i < n) {
+    var a = p + i * 12;
+    if (peek8(a) != 0) {
+      var x = peek8(a + 2) - 64; var y = peek8(a + 4) - 64;
+      if (x < x0 || y < y0 || x > x1 || y > y1) { poke8(a, 0); }
+    }
+    i++;
+  }
+  return 0;
+}
+func pool_alive(p, n) { var c = 0; var i = 0; while (i < n) { if (peek8(p + i * 12) != 0) { c++; } i++; } return c; }
+// Move every live thing by its velocity (a position is 16 bits: byte * 16 + fraction); one that leaves -64..191 on either axis dies. The x axis is done first and is kept when y then dies;
+// the fields of a dead thing are otherwise unchanged (and mean nothing).
+func pool_update(p, n) {
+  var i = 0;
+  while (i < n) {
+    var a = p + i * 12;
+    if (peek8(a) != 0) {
+      var x = peek8(a + 2) * 16 + peek8(a + 3) + ((peek8(a + 6) ^ 128) - 128);
+      if (x < 0 || x > 4095) { poke8(a, 0); }
+      else {
+        poke8(a + 2, x >> 4); poke8(a + 3, x & 15);
+        var y = peek8(a + 4) * 16 + peek8(a + 5) + ((peek8(a + 7) ^ 128) - 128);
+        if (y < 0 || y > 4095) { poke8(a, 0); }
+        else { poke8(a + 4, y >> 4); poke8(a + 5, y & 15); }
+      }
+    }
+    i++;
+  }
+  return 0;
+}
+// One sprite (std/sprites spr) per live thing, in index order: tile + kind * kstep, attribute attr.
+func pool_draw(p, n, tile, attr, kstep) {
+  var i = 0;
+  while (i < n) {
+    var a = p + i * 12;
+    if (peek8(a) != 0) { spr(peek8(a + 2) - 64, peek8(a + 4) - 64, tile + peek8(a + 1) * kstep, attr); }
+    i++;
+  }
+  return 0;
+}
+// The first live thing (lowest index) whose box (its position, ew wide, eh high) overlaps the box x, y, w, h (edges touching do not count), or -1.
+func pool_overlap(p, n, x, y, w, h, ew, eh) {
+  var i = 0;
+  while (i < n) {
+    var a = p + i * 12;
+    if (peek8(a) != 0) {
+      var ex = peek8(a + 2) - 64; var ey = peek8(a + 4) - 64;
+      if (x < ex + ew && ex < x + w && y < ey + eh && ey < y + h) { return i; }
+    }
+    i++;
+  }
+  return -1;
+}
+`;
+
+const HUD_SOURCE = `
+// std/hud: text and numbers that are drawn only when they change (a HUD, a score, a label). Part of the VLY portable profile (docs portable).
+//   import "std/hud";
+//   func frame() { hud_num(0, 8, 17, score); hud_text(1, 1, 17, "SC"); }     // slot 0: the number at column 8, row 17; slot 1: a label
+// A slot (0-15) remembers what it last drew; the call draws only when the value (or the string's address) differs. After the screen was cleared or
+// redrawn call hud_reset() so the next calls draw everything. Numbers use print_u (5 columns, right-padded).
+var hud_val[16]; var hud_set[16];
+func hud_reset() { var i = 0; while (i < 16) { hud_set[i] = 0; i++; } return 0; }
+func hud_num(slot, col, row, v) {
+  if (hud_set[slot] && hud_val[slot] == v) { return 0; }
+  hud_set[slot] = 1; hud_val[slot] = v;
+  print_u(col, row, v);
+  return 1;
+}
+func hud_wnum(slot, col, row, v) {
+  if (hud_set[slot] && hud_val[slot] == v) { return 0; }
+  hud_set[slot] = 1; hud_val[slot] = v;
+  wprint_u(col, row, v);
+  return 1;
+}
+func hud_wtext(slot, col, row, s) {
+  if (hud_set[slot] && hud_val[slot] == s) { return 0; }
+  hud_set[slot] = 1; hud_val[slot] = s;
+  wtext(col, row, s);
+  return 1;
+}
+func hud_text(slot, col, row, s) {
+  if (hud_set[slot] && hud_val[slot] == s) { return 0; }
+  hud_set[slot] = 1; hud_val[slot] = s;
+  text(col, row, s);
+  return 1;
+}
+`;
+
+const TWEEN_SOURCE = `
+// std/tween: interpolation with a defined, cheap meaning. Part of the VLY portable profile (docs portable).
+//   tween(a, b, s, k) = a + (((b - a) * s) >> k)          s runs 0 .. 2^k (k = 1..4); >> is the arithmetic shift, the product wraps at 16 bits
+//   func frame() { var x = tween(x0, x1, step, 3); }       // 8 steps from x0 to x1, step = 0..8
+// On a Game Boy Color the call is a short native loop instead of a 16-bit multiply (about 300 cycles instead of 1,500).
+func tween(a, b, s, k) { return a + (((b - a) * s) >> k); }
+`;
+
+const DCACHE_SOURCE = `
+// std/dcache: "draw only when something changed", for the common case. Part of the VLY portable profile (docs portable): the replacement for a hand-written
+// @cache annotation. Each slot (0-15) remembers up to four values; the check returns 1 when any differs from the last call with that slot (and stores the new
+// ones), 0 when all are the same. Call dc_reset() after anything that redraws behind your back (clear_bg, fill, a new screen).
+//   import "std/dcache";
+//   func frame() { if (dc_check3(0, n, anim, lives)) { draw_everything_that_depends_on_them(); } }
+var dc_v[64]; var dc_ok[16];
+func dc_reset() { var i = 0; while (i < 16) { dc_ok[i] = 0; i++; } return 0; }
+func dc_check1(id, a) {
+  var b = id * 4;
+  if (dc_ok[id] && dc_v[b] == a) { return 0; }
+  dc_ok[id] = 1; dc_v[b] = a; return 1;
+}
+func dc_check2(id, a, c) {
+  var b = id * 4;
+  if (dc_ok[id] && dc_v[b] == a && dc_v[b + 1] == c) { return 0; }
+  dc_ok[id] = 1; dc_v[b] = a; dc_v[b + 1] = c; return 1;
+}
+func dc_check3(id, a, c, d) {
+  var b = id * 4;
+  if (dc_ok[id] && dc_v[b] == a && dc_v[b + 1] == c && dc_v[b + 2] == d) { return 0; }
+  dc_ok[id] = 1; dc_v[b] = a; dc_v[b + 1] = c; dc_v[b + 2] = d; return 1;
+}
+func dc_check4(id, a, c, d, e) {
+  var b = id * 4;
+  if (dc_ok[id] && dc_v[b] == a && dc_v[b + 1] == c && dc_v[b + 2] == d && dc_v[b + 3] == e) { return 0; }
+  dc_ok[id] = 1; dc_v[b] = a; dc_v[b + 1] = c; dc_v[b + 2] = d; dc_v[b + 3] = e; return 1;
+}
+`;
+
 export const MODULES = {
   'std/ui': { source: UI_SOURCE, files: { 'std/ui.tiles': UI_TILES } },
   'std/anim': { source: ANIM_SOURCE, files: {} },
   'std/music': { source: MUSIC_SOURCE, files: {} },
   'std/sprites': { source: SPRITES_SOURCE, files: {} },
+  'std/pool': { source: POOL_SOURCE, files: {} },
+  'std/hud': { source: HUD_SOURCE, files: {} },
+  'std/tween': { source: TWEEN_SOURCE, files: {} },
+  'std/dcache': { source: DCACHE_SOURCE, files: {} },
   'std/sfx': { source: SFX_SOURCE, files: {} },
   'std/stream': { source: STREAM_SOURCE, files: {} },
   'std/tunes': { source: TUNES_SOURCE, files: {} },

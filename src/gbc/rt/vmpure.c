@@ -59,6 +59,109 @@ int vm_spr(int x, int y, int t, int a) {
 #endif
 int vm_spr_used(void) { return vm_spr_n; }
 #endif
+#ifdef VM_POOL
+// std/pool and std/tween (docs portable): a thing is 12 bytes { on, kind, xb, xf, yb, yf, vx, vy, a, b, c, d }, pixel position = byte - 64, sixteenths in xf / yf
+int vm_pool_clear(int p, int n) { u8 *q = (u8 *)p; unsigned k = (unsigned)n * 12u; while (k--) *q++ = 0; return 0; }
+int vm_pool_spawn(int p, int n, int kind, int x, int y, int vx, int vy) {
+    int xb = x + 64, yb = y + 64, i; u8 *q = (u8 *)p;
+    if (xb < 0 || xb > 255 || yb < 0 || yb > 255) return -1;
+    for (i = 0; i < n; i++, q += 12) if (!q[0]) { q[0] = 1; q[1] = (u8)kind; q[2] = (u8)xb; q[3] = 0; q[4] = (u8)yb; q[5] = 0; q[6] = (u8)vx; q[7] = (u8)vy; q[8] = q[9] = q[10] = q[11] = 0; return i; }
+    return -1;
+}
+int vm_pool_spawn16(int p, int n, int kind, int x16, int y16, int vx, int vy) {
+    int xb = (x16 >> 4) + 64, yb = (y16 >> 4) + 64, i; u8 *q = (u8 *)p;
+    if (xb < 0 || xb > 255 || yb < 0 || yb > 255) return -1;
+    for (i = 0; i < n; i++, q += 12) if (!q[0]) { q[0] = 1; q[1] = (u8)kind; q[2] = (u8)xb; q[3] = (u8)(x16 & 15); q[4] = (u8)yb; q[5] = (u8)(y16 & 15); q[6] = (u8)vx; q[7] = (u8)vy; q[8] = q[9] = q[10] = q[11] = 0; return i; }
+    return -1;
+}
+int vm_pool_kill(int p, int i) { ((u8 *)p)[(unsigned)i * 12u] = 0; return 0; }
+int vm_pool_x(int p, int i) { return (int)((u8 *)p)[(unsigned)i * 12u + 2] - 64; }
+int vm_pool_y(int p, int i) { return (int)((u8 *)p)[(unsigned)i * 12u + 4] - 64; }
+int vm_pool_set(int p, int i, int x, int y) { u8 *q = (u8 *)p + (unsigned)i * 12u; q[2] = (u8)(x + 64); q[3] = 0; q[4] = (u8)(y + 64); q[5] = 0; return 0; }
+int vm_pool_alive(int p, int n) { u8 *q = (u8 *)p; int i, c = 0; for (i = 0; i < n; i++, q += 12) if (q[0]) c++; return c; }
+extern int vm_pu_p, vm_pu_n, vm_ps_p, vm_ps_n, vm_ps_xlo, vm_ps_xhi, vm_ps_ylo, vm_ps_yhi, vm_ps_left; extern void vm_pool_update_asm(void), vm_pool_scan_asm(void), vm_pool_collide_asm(void); extern int vm_pc_a, vm_pc_na, vm_pc_b, vm_pc_nb, vm_pc_kxl, vm_pc_kxh, vm_pc_kyl, vm_pc_kyh, vm_pc_res;      // vmoam.s
+int vm_pool_update(int p, int n) {
+    u8 *q = (u8 *)p; int i, x, y;
+    if (n > 0 && n <= 255) { vm_pu_p = p; vm_pu_n = n; vm_pool_update_asm(); return 0; }
+    for (i = 0; i < n; i++, q += 12) {
+        if (!q[0]) continue;
+        x = q[2] * 16 + q[3] + (int)(signed char)q[6];
+        if (x < 0 || x > 4095) { q[0] = 0; continue; }
+        q[2] = (u8)(x >> 4); q[3] = (u8)(x & 15);
+        y = q[4] * 16 + q[5] + (int)(signed char)q[7];
+        if (y < 0 || y > 4095) q[0] = 0; else { q[4] = (u8)(y >> 4); q[5] = (u8)(y & 15); }
+    }
+    return 0;
+}
+#ifdef VM_SPR
+#ifdef VM_DIRECT
+extern int vm_pd_p, vm_pd_n, vm_pd_tile, vm_pd_attr, vm_pd_k; extern void vm_pool_draw_asm(void);
+int vm_pool_draw(int p, int n, int tile, int attr, int kstep) {
+    if (kstep >= 0 && kstep <= 255) { vm_pd_p = p; vm_pd_n = n; vm_pd_tile = tile; vm_pd_attr = attr; vm_pd_k = kstep; vm_pool_draw_asm(); return 0; }
+    { u8 *q = (u8 *)p; int i; for (i = 0; i < n; i++, q += 12) if (q[0]) vm_spr((int)q[2] - 64, (int)q[4] - 64, tile + (int)q[1] * kstep, attr); }
+    return 0;
+}
+#else
+int vm_pool_draw(int p, int n, int tile, int attr, int kstep) {
+    u8 *q = (u8 *)p; int i;
+    for (i = 0; i < n; i++, q += 12) if (q[0]) vm_spr((int)q[2] - 64, (int)q[4] - 64, tile + (int)q[1] * kstep, attr);
+    return 0;
+}
+#endif
+#endif
+int vm_pool_overlap(int p, int n, int x, int y, int w, int h, int ew, int eh) {
+    u8 *q = (u8 *)p; int i, ex, ey;
+    if (n > 0 && n <= 255) {                       // the box as bounds on the biased position bytes: x < ex + ew && ex < x + w  <=>  x + 64 - ew < xb < x + 64 + w
+        int xlo = x + 65 - ew, xhi = x + 63 + w, ylo = y + 65 - eh, yhi = y + 63 + h;
+        if (xlo > 255 || xhi < 0 || xlo > xhi || ylo > 255 || yhi < 0 || ylo > yhi) return -1;
+        vm_ps_p = p; vm_ps_n = n; vm_ps_xlo = xlo < 0 ? 0 : xlo; vm_ps_xhi = xhi > 255 ? 255 : xhi; vm_ps_ylo = ylo < 0 ? 0 : ylo; vm_ps_yhi = yhi > 255 ? 255 : yhi;
+        vm_pool_scan_asm();
+        return vm_ps_left ? n - vm_ps_left : -1;
+    }
+    for (i = 0; i < n; i++, q += 12) {
+        if (!q[0]) continue;
+        ex = (int)q[2] - 64; ey = (int)q[4] - 64;
+        if (x < ex + ew && ex < x + w && y < ey + eh && ey < y + h) return i;
+    }
+    return -1;
+}
+int vm_pool_cull(int p, int n, int x0, int y0, int x1, int y1) {
+    u8 *q = (u8 *)p; int i, x, y;
+    for (i = 0; i < n; i++, q += 12) {
+        if (!q[0]) continue;
+        x = (int)q[2] - 64; y = (int)q[4] - 64;
+        if (x < x0 || y < y0 || x > x1 || y > y1) q[0] = 0;
+    }
+    return 0;
+}
+int vm_pool_collide(int a, int na, int b, int nb, int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh) {
+    u8 *qa = (u8 *)a; int i, j; u8 *qb = (u8 *)b;
+    int kxl = ax - bx - bw + 1, kxh = ax - bx + aw - 1, kyl = ay - by - bh + 1, kyh = ay - by + ah - 1;     // b's position byte in [a's byte + kl, a's byte + kh]
+    if (na > 0 && na <= 255 && nb > 0 && nb <= 255) {
+        if (kxl > kxh || kyl > kyh) return -1;
+        vm_pc_a = a; vm_pc_na = na; vm_pc_b = b; vm_pc_nb = nb; vm_pc_kxl = kxl; vm_pc_kxh = kxh; vm_pc_kyl = kyl; vm_pc_kyh = kyh;
+        vm_pool_collide_asm();
+        return vm_pc_res;
+    }
+    {
+        qa = (u8 *)a;
+    for (i = 0; i < na; i++, qa += 12) {
+        if (!qa[0]) continue;
+        for (j = 0, qb = (u8 *)b; j < nb; j++, qb += 12) {
+            if (!qb[0]) continue;
+            if ((int)qa[2] - 64 + ax < (int)qb[2] - 64 + bx + bw && (int)qb[2] - 64 + bx < (int)qa[2] - 64 + ax + aw && (int)qa[4] - 64 + ay < (int)qb[4] - 64 + by + bh && (int)qb[4] - 64 + by < (int)qa[4] - 64 + ay + ah) return i * 256 + j;
+        }
+    }
+    }
+    return -1;
+}
+int vm_tween(int a, int b, int s, int k) {
+    int d = b - a, acc = 0; u8 t;
+    if (s < 0 || s > 255) return a + ((d * s) >> (k & 15));
+    for (t = (u8)s; t; t >>= 1) { if (t & 1) acc += d; d += d; }
+    return a + (acc >> (k & 15));
+}
+#endif
 #ifdef VM_DIVK
 unsigned vm_da, vm_db, vm_dr16; unsigned char vm_dk, vm_dr, vm_dc;
 extern unsigned vm_div16(void);

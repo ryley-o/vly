@@ -1,0 +1,148 @@
+// NOVA SWEEP: a one-screen shooter written in the VLY portable profile (docs portable): it uses only std primitives (std/pool, std/hud, std/tween) and the profile's rules,
+// no annotations, and runs on VLY-1 and, built with `vly build --target gbc`, on a Game Boy Color. D-PAD moves, A (hold) fires, START starts.
+// Six shots, eight saucers (three kinds), six enemy bolts: about twenty things move at once.
+
+import "std/sprites";
+import "std/pool";
+import "std/hud";
+import "std/tween";
+
+tileset art = "../assets/art.tiles";
+const T = 100;                                   // art tiles live at 100.. (the font is at 0..94)
+const S_TITLE = 0; const S_PLAY = 1; const S_OVER = 2;
+const NB = 6; const NE = 8; const NF = 6;        // shots, saucers, bolts
+const HUD_Y = 136;
+
+table objpal = {
+  0, 0x9FF, 0x39F, 0x126,      // 0 ship
+  0, 0xFFE, 0xFD2, 0xF70,      // 1 shots
+  0, 0xFBF, 0xA5D, 0x417,      // 2 saucers
+  0, 0xFFF, 0xF4B, 0x902       // 3 enemy bolts
+};
+
+byte shots[NB * POOL_STRIDE];
+byte foes[NE * POOL_STRIDE];
+byte bolts[NF * POOL_STRIDE];
+var state; var px; var py; var lives; var score; var best; var cool; var inv; var spawn_t; var tick; var scy; var snd_t; var flash_t;
+
+func bg_cell(x, y) {
+  var h = ((x * 73) ^ (y * 151) ^ (x * y)) & 63;
+  if (h == 5) { return T + art_star_a; }
+  if (h == 29) { return T + art_star_b; }
+  return 0;
+}
+func draw_stars() {
+  for (var y = 0; y < 32; y++) { for (var x = 0; x < 32; x++) { set_cell(x, y, bg_cell(x, y)); } }
+}
+func title_window() {                            // the title is the window layer over the whole screen
+  window_pos(0, 0);
+  fill_wcells(0, 0, 20, 18, 0);
+  wtext(5, 5, "NOVA SWEEP");
+  wtext(3, 9, "A FIRE  START GO");
+  wtext(3, 12, "BEST");
+  wprint_u(8, 12, best);
+}
+func fill_wcells(col, row, w, h, v) {
+  for (var y = 0; y < h; y++) { for (var x = 0; x < w; x++) { set_wcell(col + x, row + y, v); } }
+}
+
+func new_game() {
+  srand(7, 99);
+  pool_clear(shots, NB); pool_clear(foes, NE); pool_clear(bolts, NF);
+  px = 72; py = 104; lives = 3; score = 0; cool = 0; inv = 0; spawn_t = 30; tick = 0; snd_t = 0;
+  state = S_PLAY;
+  window_pos(0, HUD_Y);
+  fill_wcells(0, 0, 20, 1, 0);
+  hud_reset();
+}
+func hurt() {
+  lives--;
+  inv = 90;
+  pool_clear(bolts, NF);
+  tone(3, 400, 9, 0); snd_t = 12;
+  if (lives == 0) {
+    state = S_OVER;
+    if (score > best) { best = score; }
+    fill_wcells(0, 0, 20, 1, 0);
+    wtext(0, 0, "GAME OVER  START");
+  }
+}
+func spawn_foe() {
+  var r = rand(10);
+  var k = 0;
+  if (r >= 5) { k = 1; }
+  if (r >= 8) { k = 2; }
+  var vy = 14 + k * 8;
+  var vx = 0;
+  if (k == 1) { vx = 12; }
+  var i = pool_spawn(foes, NE, k, 4 + rand(130), -16, vx, vy);
+  if (i >= 0) { foes[i * POOL_STRIDE + POOL_B] = 1 + (k == 2); }
+}
+func play_update() {
+  tick++;
+  px = clamp(px + (btn(BTN_RIGHT) - btn(BTN_LEFT)) * 2, 0, 144);
+  py = clamp(py + (btn(BTN_DOWN) - btn(BTN_UP)) * 2, 24, 112);
+  if (cool > 0) { cool--; }
+  if (btn(BTN_A) && cool == 0) { pool_spawn(shots, NB, 0, px + 4, py - 6, 0, -64); cool = 6; tone(1, 900, 4, 1); snd_t = 3; }
+  pool_update(shots, NB); pool_update(foes, NE); pool_update(bolts, NF);
+  for (var i = 0; i < NE; i++) {                 // what the saucers do
+    var a = i * POOL_STRIDE;
+    if (foes[a + POOL_ON]) {
+      var age = foes[a + POOL_A] + 1;
+      foes[a + POOL_A] = age;
+      var k = foes[a + POOL_KIND];
+      if (k == 1 && (age & 31) == 0) { foes[a + POOL_VX] = (256 - foes[a + POOL_VX]) & 255; }
+      if (k == 1 && (age & 63) == 40) { pool_spawn(bolts, NF, 0, pool_x(foes, i) + 4, pool_y(foes, i) + 14, 0, 36); }
+      if (pool_y(foes, i) > 130) { foes[a + POOL_ON] = 0; }
+    }
+  }
+  for (var b = 0; b < NF; b++) { if (bolts[b * POOL_STRIDE + POOL_ON] && pool_y(bolts, b) > 140) { pool_kill(bolts, b); } }
+  var r = pool_collide(shots, NB, foes, NE, 1, -1, 4, 6, 0, 0, 14, 14);      // shots against saucers: every pair whose boxes overlap
+  while (r >= 0) {
+    var e = r & 255;
+    pool_kill(shots, r >> 8);
+    var hp = foes[e * POOL_STRIDE + POOL_B] - 1;
+    if (hp == 0) { pool_kill(foes, e); score += 10 + 10 * foes[e * POOL_STRIDE + POOL_KIND]; tone(3, 1500, 7, 0); snd_t = 5; }
+    else { foes[e * POOL_STRIDE + POOL_B] = hp; }
+    r = pool_collide(shots, NB, foes, NE, 1, -1, 4, 6, 0, 0, 14, 14);
+  }
+  if (inv > 0) { inv--; }
+  else if (pool_overlap(foes, NE, px + 4, py + 4, 8, 8, 14, 14) >= 0 || pool_overlap(bolts, NF, px + 5, py + 4, 6, 8, 6, 6) >= 0) { hurt(); }
+  spawn_t--;
+  if (spawn_t <= 0) { spawn_foe(); spawn_t = 18 - clamp(score >> 6, 0, 10); }
+  scy -= 2;
+  scroll(0, scy & 255);
+}
+func draw() {
+  spr_begin(0);
+  if (state == S_PLAY && (inv == 0 || ((inv >> 2) & 1) == 0)) { spr(px, py, T + art_ship, SPR_16X16); }
+  pool_draw(shots, NB, T + art_shot, 1, 0);
+  pool_draw(foes, NE, T + art_saucer, SPR_16X16 | 2, 4);
+  pool_draw(bolts, NF, T + art_ebolt, 3, 0);
+  spr_end();
+  if (state == S_PLAY) {
+    hud_wtext(0, 0, 0, "SC");
+    hud_wnum(1, 2, 0, score);
+    hud_wtext(2, 9, 0, "LIVES");
+    hud_wnum(3, 15, 0, lives);
+  }
+}
+func frame() {
+  if (snd_t > 0) { snd_t--; if (snd_t == 0) { tone_off(1); tone_off(3); } }
+  if (state == S_TITLE) { if (btnp(BTN_START) || btnp(BTN_A)) { new_game(); } }
+  else if (state == S_PLAY) { play_update(); }
+  else { scy -= 1; scroll(0, scy & 255); if (btnp(BTN_START)) { new_game(); } }
+  draw();
+}
+func init() {
+  load_font(0);
+  load_tiles(art, T, art_COUNT);
+  bg_pal(0, 0x002, 0x889, 0x44A, 0xFFF);
+  bg_pal(1, 0x113, 0x113, 0xFD3, 0xFFF);
+  for (var p = 0; p < 4; p++) { var o = p * 4; obj_pal(p, 0, objpal[o + 1], objpal[o + 2], objpal[o + 3]); }
+  text_pal = 1;
+  draw_stars();
+  title_window();
+  hide_all_sprites();
+  lcd(LCD_BG | LCD_WIN | LCD_OBJ);
+}

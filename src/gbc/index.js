@@ -22,7 +22,7 @@ export function toolchainAvailable() { const r = spawnSync('sdcc', ['--version']
 
 // VM functions that touch the runtime library (bank 1): code running in another bank reaches them through a gate. name -> number of arguments.
 const GATED = { peek: 1, peek8: 1, poke: 2, poke8: 2, copy: 3, fill: 3, select_bank: 1, bg_get: 1, win_get: 1, bg_set: 2, win_set: 2, bgpal_set: 2, objpal_set: 2, bgpal_get: 1, objpal_get: 1, load_seg: 2, clear_bg: 0, put_text: 6, tone: 4, tone_off: 1, spr_end: 0, set_cell: 3, fill_cells: 5 };
-const PURE = { sprite: '', msprite: '', hide: '', hide_all: '', oam_set: '', rnd: 'VM_RND', srand: 'VM_RND', fmul: 'VM_FMUL', udiv: 'VM_UDIV', umod: 'VM_UDIV', sdiv: 'VM_SDIV', smod: 'VM_SDIV', shl: 'VM_SHIFT', sar: 'VM_SHIFT', shr: 'VM_SHIFT' };
+const PURE = { pool_clear: 'VM_POOL', pool_spawn: 'VM_POOL', pool_spawn16: 'VM_POOL', pool_kill: 'VM_POOL', pool_x: 'VM_POOL', pool_y: 'VM_POOL', pool_set: 'VM_POOL', pool_alive: 'VM_POOL', pool_update: 'VM_POOL', pool_draw: 'VM_POOL', pool_overlap: 'VM_POOL', pool_collide: 'VM_POOL', pool_cull: 'VM_POOL', tween: 'VM_POOL', sprite: '', msprite: '', hide: '', hide_all: '', oam_set: '', rnd: 'VM_RND', srand: 'VM_RND', fmul: 'VM_FMUL', udiv: 'VM_UDIV', umod: 'VM_UDIV', sdiv: 'VM_SDIV', smod: 'VM_SDIV', shl: 'VM_SHIFT', sar: 'VM_SHIFT', shr: 'VM_SHIFT' };
 
 function mapSizes(mapText) {
   const syms = [];
@@ -178,7 +178,8 @@ export function buildGbc(o) {
   const run = (plan, helperSource) => {
     const a = attempt(plan);
     let first = '';
-    fs.copyFileSync(path.join(HERE, 'rt', 'vmoam.s'), path.join(gen, 'vmoam.s'));              // the sprite table -> shadow OAM builder (assembly, bank 0)
+    const poolUsed = /\bvm_pool_/.test(allText);                                          // the pool loops (and their variables) only when the program calls std/pool
+    fs.writeFileSync(path.join(gen, 'vmoam.s'), fs.readFileSync(path.join(HERE, 'rt', 'vmoam.s'), 'utf8').split('\n').reduce((acc, l) => { if (l === ';;P-begin') acc.skip = !poolUsed; else if (l === ';;P-end') acc.skip = false; else if (!acc.skip && !(l.endsWith(';;P') && !poolUsed)) acc.out.push(l); return acc; }, { out: [], skip: false }).out.join('\n'));              // the sprite table -> shadow OAM builder (assembly, bank 0)
     spawnSync('sdasgb', ['-plosgff', 'vmoam.rel', 'vmoam.s'], { cwd: gen });
     first = path.join(gen, 'vmoam.rel');
     if (/vm_udivq|vm_umodq|vm_sdiv|vm_smod|vm_udiv|vm_umod/.test(allText)) {                  // assembly helpers go into bank 0 with the rest of the arithmetic

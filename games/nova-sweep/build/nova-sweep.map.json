@@ -1,0 +1,318 @@
+{
+  "size": 7287,
+  "ram": {
+    "text_pal": {
+      "addr": 46080,
+      "bytes": 2,
+      "type": "word"
+    },
+    "best": {
+      "addr": 46082,
+      "bytes": 2,
+      "type": "word"
+    },
+    "numbuf": {
+      "addr": 46084,
+      "bytes": 8,
+      "type": "byte[]"
+    },
+    "font_base": {
+      "addr": 46092,
+      "bytes": 2,
+      "type": "word"
+    },
+    "snd_t": {
+      "addr": 46094,
+      "bytes": 2,
+      "type": "word"
+    },
+    "state": {
+      "addr": 46096,
+      "bytes": 2,
+      "type": "word"
+    },
+    "scy": {
+      "addr": 46098,
+      "bytes": 2,
+      "type": "word"
+    },
+    "inv": {
+      "addr": 46100,
+      "bytes": 2,
+      "type": "word"
+    },
+    "px": {
+      "addr": 46102,
+      "bytes": 2,
+      "type": "word"
+    },
+    "py": {
+      "addr": 46104,
+      "bytes": 2,
+      "type": "word"
+    },
+    "shots": {
+      "addr": 46106,
+      "bytes": 72,
+      "type": "byte[]"
+    },
+    "foes": {
+      "addr": 46178,
+      "bytes": 96,
+      "type": "byte[]"
+    },
+    "bolts": {
+      "addr": 46274,
+      "bytes": 72,
+      "type": "byte[]"
+    },
+    "score": {
+      "addr": 46346,
+      "bytes": 2,
+      "type": "word"
+    },
+    "lives": {
+      "addr": 46348,
+      "bytes": 2,
+      "type": "word"
+    },
+    "hud_set": {
+      "addr": 46350,
+      "bytes": 32,
+      "type": "word[]"
+    },
+    "hud_val": {
+      "addr": 46382,
+      "bytes": 32,
+      "type": "word[]"
+    },
+    "spr_prev": {
+      "addr": 46414,
+      "bytes": 2,
+      "type": "word"
+    },
+    "spr_ready": {
+      "addr": 46416,
+      "bytes": 2,
+      "type": "word"
+    },
+    "spr_n": {
+      "addr": 46418,
+      "bytes": 2,
+      "type": "word"
+    },
+    "tick": {
+      "addr": 46420,
+      "bytes": 2,
+      "type": "word"
+    },
+    "cool": {
+      "addr": 46422,
+      "bytes": 2,
+      "type": "word"
+    },
+    "spawn_t": {
+      "addr": 46424,
+      "bytes": 2,
+      "type": "word"
+    }
+  },
+  "functions": {
+    "bg_cell": {
+      "addr": 34,
+      "bytes": 108
+    },
+    "draw_stars": {
+      "addr": 142,
+      "bytes": 120
+    },
+    "title_window": {
+      "addr": 262,
+      "bytes": 144
+    },
+    "fill_wcells": {
+      "addr": 406,
+      "bytes": 120
+    },
+    "new_game": {
+      "addr": 526,
+      "bytes": 178
+    },
+    "hurt": {
+      "addr": 704,
+      "bytes": 162
+    },
+    "spawn_foe": {
+      "addr": 866,
+      "bytes": 254
+    },
+    "play_update": {
+      "addr": 1120,
+      "bytes": 1438
+    },
+    "draw": {
+      "addr": 2558,
+      "bytes": 306
+    },
+    "frame": {
+      "addr": 2864,
+      "bytes": 192
+    },
+    "init": {
+      "addr": 3056,
+      "bytes": 260
+    },
+    "set_cell": {
+      "addr": 3316,
+      "bytes": 40
+    },
+    "window_pos": {
+      "addr": 3356,
+      "bytes": 26
+    },
+    "wtext": {
+      "addr": 3382,
+      "bytes": 42
+    },
+    "wprint_u": {
+      "addr": 3424,
+      "bytes": 104
+    },
+    "set_wcell": {
+      "addr": 3528,
+      "bytes": 40
+    },
+    "pool_clear": {
+      "addr": 3568,
+      "bytes": 74
+    },
+    "hud_reset": {
+      "addr": 3642,
+      "bytes": 60
+    },
+    "tone": {
+      "addr": 3702,
+      "bytes": 82
+    },
+    "rand": {
+      "addr": 3784,
+      "bytes": 18
+    },
+    "pool_spawn": {
+      "addr": 3802,
+      "bytes": 356
+    },
+    "btn": {
+      "addr": 4158,
+      "bytes": 38
+    },
+    "clamp": {
+      "addr": 4196,
+      "bytes": 58
+    },
+    "pool_update": {
+      "addr": 4254,
+      "bytes": 376
+    },
+    "pool_x": {
+      "addr": 4630,
+      "bytes": 36
+    },
+    "pool_y": {
+      "addr": 4666,
+      "bytes": 36
+    },
+    "pool_kill": {
+      "addr": 4702,
+      "bytes": 36
+    },
+    "pool_collide": {
+      "addr": 4738,
+      "bytes": 352
+    },
+    "pool_overlap": {
+      "addr": 5090,
+      "bytes": 216
+    },
+    "scroll": {
+      "addr": 5306,
+      "bytes": 26
+    },
+    "spr_begin": {
+      "addr": 5332,
+      "bytes": 18
+    },
+    "spr": {
+      "addr": 5350,
+      "bytes": 88
+    },
+    "pool_draw": {
+      "addr": 5438,
+      "bytes": 156
+    },
+    "spr_end": {
+      "addr": 5594,
+      "bytes": 106
+    },
+    "hud_wtext": {
+      "addr": 5700,
+      "bytes": 112
+    },
+    "hud_wnum": {
+      "addr": 5812,
+      "bytes": 112
+    },
+    "tone_off": {
+      "addr": 5924,
+      "bytes": 34
+    },
+    "btnp": {
+      "addr": 5958,
+      "bytes": 38
+    },
+    "load_font": {
+      "addr": 5996,
+      "bytes": 56
+    },
+    "load_tiles": {
+      "addr": 6052,
+      "bytes": 52
+    },
+    "bg_pal": {
+      "addr": 6104,
+      "bytes": 86
+    },
+    "obj_pal": {
+      "addr": 6190,
+      "bytes": 86
+    },
+    "hide_all_sprites": {
+      "addr": 6276,
+      "bytes": 58
+    },
+    "lcd": {
+      "addr": 6334,
+      "bytes": 18
+    },
+    "put_text": {
+      "addr": 6352,
+      "bytes": 208
+    },
+    "utoa": {
+      "addr": 6560,
+      "bytes": 106
+    },
+    "pad_map": {
+      "addr": 6666,
+      "bytes": 92
+    },
+    "sprite": {
+      "addr": 6758,
+      "bytes": 84
+    },
+    "hide_sprite": {
+      "addr": 6842,
+      "bytes": 34
+    }
+  }
+}

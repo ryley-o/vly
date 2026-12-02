@@ -53,6 +53,7 @@ If you can use MCP tools, run `vly mcp` and use `vly_build`, `vly_run` (`screens
 
 1. `vly docs language`: the language (short). 2. `vly docs stdlib`: what you can call. 3. `vly docs workflow`.
 4. `vly docs cli`, `vly docs assembly`, `SPEC.md` (the machine), `CONTRACTS.md` (on-chain) as needed.
+5. **Only if the game should also run on a Game Boy Color** (opt-in; a VLY-1 game ignores this): `vly docs portable`, the portable profile: the limits of both machines in one table, `vly check --profile portable`, and the pool / HUD / tween / draw-cache primitives (`std/pool`, `std/hud`, `std/tween`, `std/dcache`) that run on both. `vly build --target gbc` builds the ROM.
 
 ## The machine in one paragraph
 

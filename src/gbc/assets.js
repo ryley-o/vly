@@ -60,6 +60,9 @@ export function makeLowering() {
     if (name === 'set_cell' || name === 'fill_cells') {                    // std/graphics map writes without a VLY call per cell (the cell code is in the runtime)
       return { c: em.callC(name === 'set_cell' ? 'vm_set_cell' : 'vm_fill_cells', e.args), impure: true };
     }
+    if (/^pool_(clear|spawn|spawn16|kill|x|y|set|alive|update|draw|overlap|collide|cull)$/.test(name) || name === 'tween') {      // std/pool and std/tween: native loops of the runtime (the VLY bodies run on VLY-1)
+      return { c: em.callC('vm_' + name, e.args), impure: true };
+    }
     if (name === 'spr_begin' || name === 'spr' || name === 'spr_end' || name === 'spr_used') {      // std/sprites with its state in the runtime (a program that reads spr_n itself would see it unset: not done)
       return { c: em.callC('vm_' + name, e.args), impure: true };
     }

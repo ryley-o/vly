@@ -1,0 +1,64 @@
+{
+  "name": "nova-sweep",
+  "entry": "src/main.vly",
+  "out": "build/nova-sweep.vlc",
+  "tests": [
+    {
+      "name": "title screen: the window covers the screen",
+      "frames": 30,
+      "expect": {
+        "words": {
+          "state": 0
+        },
+        "maxCycles": 120000
+      }
+    },
+    {
+      "name": "START begins: 3 lives, score 0",
+      "frames": 60,
+      "input": "START@20",
+      "expect": {
+        "words": {
+          "state": 1,
+          "lives": 3,
+          "score": 0
+        }
+      }
+    },
+    {
+      "name": "holding A while sweeping left and right scores (a recorded run)",
+      "frames": 600,
+      "inputFile": "tests/sweep.input",
+      "expect": {
+        "words": {
+          "state": 1,
+          "score": 480,
+          "lives": 1
+        },
+        "maxCycles": 120000
+      }
+    },
+    {
+      "name": "doing nothing loses all three lives: GAME OVER, and START plays again",
+      "frames": 700,
+      "input": "START@20,START@600",
+      "expect": {
+        "words": {
+          "state": 1,
+          "lives": 3
+        }
+      }
+    },
+    {
+      "name": "game over is reached by standing still",
+      "frames": 520,
+      "input": "START@20",
+      "expect": {
+        "words": {
+          "state": 2,
+          "lives": 0
+        }
+      }
+    }
+  ]
+}

@@ -78,6 +78,10 @@ Every danger visible before it can hurt; every death understandable; restart und
 - A full scripted run (`--input-file`) through every state, a long run (`--frames 18000`), and an idle run.
 - If a person will play it, ask where they got stuck and fix that.
 
+## If the game should also run on a Game Boy Color (opt-in)
+
+Only when the person asked for it: design inside the limits of both machines from the start (`vly docs portable`): at most 40 sprite objects and 10 on a line (a 16x16 sprite is 2), bullets and enemies in `std/pool` pools, a HUD that redraws only on change (`std/hud`), 40 map cells a frame, no tile writes after `init()`. Run `vly check --profile portable` with the other checks; it needs no toolchain. A VLY-1-only game does none of this.
+
 ## Mistakes seen in real builds
 
 Floating decoration (two ground heights); sun over the HUD; background that does not scroll with the player; stale sprites from a missed

@@ -215,3 +215,71 @@ test('sprites written straight into shadow OAM (a program that uses only spr()):
     assert.match(t.stdout, /1 passed, 0 failed/, t.stdout + t.stderr);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// ---- the portable primitives (std/pool, std/hud, std/tween, std/dcache): the VLY bodies and the native loops of the ROM agree
+const poolSrc = `import "std/sprites";
+import "std/pool";
+import "std/hud";
+import "std/tween";
+import "std/dcache";
+byte P[6 * POOL_STRIDE];
+byte Q[4 * POOL_STRIDE];
+var go; var fn; var chk; var hits; var ov; var tw; var chg;
+func init() { lcd(LCD_BG | LCD_OBJ); pool_clear(P, 6); pool_clear(Q, 4); }
+func frame() {
+  if (!go) { return; }
+  fn++;
+  if (fn == 1) {
+    pool_spawn(P, 6, 1, 10, 20, 16, -8); pool_spawn(P, 6, 2, 100, 60, -40, 3); pool_spawn(P, 6, 0, 0, 0, 127, 127);
+    pool_spawn(P, 6, 3, 150, 100, -128, -128); pool_spawn(P, 6, 1, -60, 90, 5, 0); pool_spawn(P, 6, 2, 180, 130, 100, 0);
+    pool_spawn(Q, 4, 0, 60, 60, 0, 0); pool_spawn(Q, 4, 1, 30, 40, 4, 4); pool_spawn(Q, 4, 2, 120, 20, -9, 2);
+  }
+  if ((fn & 31) == 0) { pool_spawn(P, 6, fn & 3, (fn * 7) & 127, (fn * 5) & 63, (fn & 15) * 8 - 60, 20 - (fn & 31)); }
+  pool_update(P, 6); pool_update(Q, 4);
+  for (var i = 0; i < 6; i++) { chk = chk * 31 + pool_x(P, i) * 7 + pool_y(P, i) + P[i * POOL_STRIDE + POOL_ON] * 3; }
+  var r = pool_collide(P, 6, Q, 4, 0, 0, 12, 12, 2, 2, 10, 14);
+  while (r >= 0) { hits = hits * 3 + r; pool_kill(P, r >> 8); r = pool_collide(P, 6, Q, 4, 0, 0, 12, 12, 2, 2, 10, 14); }
+  ov = ov * 5 + pool_overlap(P, 6, 40 + (fn & 63), 30 + (fn & 31), 20, 16, 12, 12) + pool_overlap(Q, 4, 0, 0, 200, 200, 1, 1);
+  tw = tw + tween(-20, 90, fn & 7, 3) + tween(200, 7, fn & 15, 4) + tween(30, 30, fn & 7, 3);
+  chg += dc_check2(0, fn >> 3, 5) + hud_num(0, 1, 1, fn >> 2);
+  spr_begin(0);
+  pool_draw(P, 6, 100, 1, 1); pool_draw(Q, 4, 120, 130, 2);
+  spr_end();
+}
+`;
+test('std/pool, std/hud, std/tween, std/dcache on VLY-1: defined results', () => {
+  const src = `import "std/pool"; import "std/tween"; import "std/dcache";
+byte P[3 * POOL_STRIDE]; var a; var b; var c; var d; var e; var f; var g;
+func init() { pool_clear(P, 3); }
+func frame() {
+  a = pool_spawn(P, 3, 2, 10, 20, 16, -8);          // index 0; xb = 74, yb = 84
+  b = pool_spawn(P, 3, 1, 300, 20, 0, 0);          // outside -64..191: -1
+  pool_update(P, 3);                                // x + 1 pixel, y - half a pixel: y = 20 - 0.5 -> 19 and 8/16
+  c = pool_x(P, 0) * 100 + pool_y(P, 0);
+  d = pool_overlap(P, 3, 8, 15, 5, 5, 4, 4);        // thing box 11..15 x 19..23 against 8..13 x 15..20: hit
+  e = pool_overlap(P, 3, 40, 15, 5, 5, 4, 4);       // miss
+  f = tween(0, 80, 3, 3) + tween(80, 0, 3, 3) * 1000;   // 30 and 50: 30 + 50 * 1000 wraps at 16 bits
+  g = dc_check2(1, 5, 6) + dc_check2(1, 5, 6) * 2 + dc_check2(1, 5, 7) * 4;   // 1, 0, 1
+}`;
+  const r = compileToCartridge(src, { filename: 't.vly' });
+  const res = runCartridge(r.bytes, { frames: 1, input: '', audio: false });
+  const v = (n) => { const x = res.machine.read16(r.stats.ram[n].addr); return x > 32767 ? x - 65536 : x; };
+  assert.deepEqual([v('a'), v('b'), v('c'), v('d'), v('e'), v('f'), v('g')], [0, -1, 1119, 0, -1, -15506, 5]);
+});
+
+test('the portable primitives on the ROM: update, collide, overlap, draw, spawn, tween, dcache, hud give VLY-1\'s results (a 300-frame stress run)', { skip: chain ? false : 'needs SDCC 4.2 and PyBoy', timeout: 600000 }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vly-gbcp-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'main.vly'), poolSrc);
+    const names = ['fn', 'chk', 'hits', 'ov', 'tw', 'chg'];
+    const r = compileToCartridge(poolSrc.replace('var go;', 'var go = 1;'), { filename: 'main.vly' });
+    const res = runCartridge(r.bytes, { frames: 300, input: '', audio: false });
+    const want = Object.fromEntries(names.map((n) => [n, res.machine.read16(r.stats.ram[n].addr)]));
+    assert.equal(want.fn, 300);
+    const b = buildGbc({ entry: path.join(dir, 'main.vly'), outDir: path.join(dir, 'out'), name: 'game' });
+    const spec = { target: 'gbc', gbc: { rom: b.rom, map: b.map, clock: true, boot: 260 }, tests: [{ name: 'pool', frames: 300, set: { go: 1 }, expect: { words: { ...want, vm_oam_drop: 0 } } }] };
+    fs.writeFileSync(path.join(dir, 'spec.json'), JSON.stringify(spec));
+    const t = spawnSync('node', [cli, 'test', '--target', 'gbc', path.join(dir, 'spec.json')], { encoding: 'utf8' });
+    assert.match(t.stdout, /1 passed, 0 failed/, t.stdout + t.stderr);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

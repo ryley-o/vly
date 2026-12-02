@@ -157,3 +157,34 @@ test('vly check --target gbc: gbc_estimate warns for 30 sprites moving every fra
   const plain = checkCartridge(rom(prog('sprite(0, 10, 10, 1, SPR_16X16);')), { frames: 600 });
   assert.equal(plain.checks.some((x) => x.id === 'gbc_estimate'), false);
 });
+
+// ---- vly check --profile portable (the CLI turns the gbc measurements into hard limits and adds the source checks)
+import { portableProfile } from '../src/tools/portable.js';
+import { analyzeGbc } from '../src/gbc/index.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+test('portable profile: gbc warnings become failures with the profile limits; a clean small game passes', () => {
+  const rowSrc = prog('var i = 0; while (i < 12) { sprite(i, i * 12, 50, 1, 0); i++; }');
+  const r = portableProfile(checkCartridge(rom(rowSrc), { frames: 600, gbc: true }), null);
+  const line = r.checks.find((c) => c.id === 'portable_scanline');
+  assert.ok(line && line.status === 'fail' && /profile limit exceeded/.test(line.message), JSON.stringify(line));
+  assert.equal(r.ok, false);
+  const ok = portableProfile(checkCartridge(rom(prog('sprite(0, 10, 10, 1, 0);')), { frames: 600, gbc: true }), null);
+  const bad = ok.checks.filter((c) => c.status === 'fail' && c.id.startsWith('portable_'));
+  assert.equal(bad.length, 0, JSON.stringify(bad));
+  assert.ok(ok.checks.every((c) => !c.id.startsWith('gbc_')), 'checks are renamed portable_*');
+});
+
+test('portable profile: a poke through a computed address is a failure with file:line (no toolchain needed)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vly-port-'));
+  try {
+    const f = path.join(dir, 'main.vly');
+    fs.writeFileSync(f, 'var k;\nfunc init() { lcd(LCD_BG); }\nfunc frame() {\n  var a = 0x7000 + k;\n  poke8(a, 1);\n  k = (k + 1) & 7;\n}\n');
+    const r = portableProfile(checkCartridge(rom(fs.readFileSync(f, 'utf8')), { frames: 600, gbc: true }), analyzeGbc(f));
+    const c = r.checks.find((x) => x.id === 'portable_forbidden');
+    assert.equal(c.status, 'fail');
+    assert.match(c.message, /main\.vly:5/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

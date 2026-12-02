@@ -25,6 +25,7 @@ import { runSpecFile, findSpecFiles } from '../src/tools/testrunner.js';
 import { runGbcSpecFile, specTarget, hasGbcSection } from '../src/tools/gbctest.js';
 import { buildGbc, analyzeGbc, toolchainAvailable as gbcToolchain } from '../src/gbc/index.js';
 import { specFromProject } from '../src/gbc/spec.js';
+import { portableProfile } from '../src/tools/portable.js';
 import { disassemble } from '../src/asm/disasm.js';
 import { OPS } from '../src/core/isa.js';
 import { validateCartridge, Machine } from '../src/core/machine.js';
@@ -701,9 +702,12 @@ export const commands = {
   },
 
   check: {
-    help: 'vly check [cart.vlc|source] [--frames N] [--target gbc] [--ignore id,id] [--input-file path.input [--save file.sav]] [--save-input trace.input] [--json]\n  Quality gates: plays the game with no input, with START, and with a careless player for N frames (default 7200, two\n  minutes), and reports faults, cycle budget, whether it is alive, sound, sprite use, text covered by sprites and variety.\n  Every WARN is a bug to fix or a decision to explain; any FAIL means it is not finished. Exit code 1 on a FAIL.\n  --target gbc adds the limits of a Game Boy Color port (40 objects, 10 a scanline, tiles, RAM, speed, sound channels, ROM size): a game that passes them is a good candidate to port; see docs hardware, "Porting to the Game Boy Color".',
+    help: 'vly check [cart.vlc|source] [--frames N] [--target gbc | --profile portable] [--ignore id,id] [--input-file path.input [--save file.sav]] [--save-input trace.input] [--json]\n  Quality gates: plays the game with no input, with START, and with a careless player for N frames (default 7200, two\n  minutes), and reports faults, cycle budget, whether it is alive, sound, sprite use, text covered by sprites and variety.\n  Every WARN is a bug to fix or a decision to explain; any FAIL means it is not finished. Exit code 1 on a FAIL.\n  --target gbc adds the limits of a Game Boy Color port (40 objects, 10 a scanline, tiles, RAM, speed, sound channels, ROM size): a game that passes them is a good candidate to port; see docs hardware, "Porting to the Game Boy Color".',
     async run(args) {
       if (!args._[0] && fs.existsSync('vly.json')) { try { const cfg = JSON.parse(fs.readFileSync('vly.json', 'utf8')); if (cfg.entry) args._[0] = cfg.entry; } catch { /* fall through to the error below */ } }
+      const portable = !!args.flags.profile && args._.includes('portable');          // vly check --profile portable
+      if (args.flags.profile && !portable) throw new CliError('--profile can only be portable (the VLY portable profile: see docs portable)');
+      if (portable) { args._ = args._.filter((x) => x !== 'portable'); args.flags.target = 'gbc'; if (!args._[0] && fs.existsSync('vly.json')) { try { const cfg = JSON.parse(fs.readFileSync('vly.json', 'utf8')); if (cfg.entry) args._[0] = cfg.entry; } catch { /* below */ } } }
       const { rom, built } = await loadCart(args._[0]);
       const frames = int(args.flags.frames ?? 7200);
       if (!(frames >= 600 && frames <= 18000)) throw new CliError('--frames must be 600 to 18000');
@@ -730,8 +734,9 @@ export const commands = {
           add('gbc_compiler_ram', a.ramEstimate > 7900 ? 'fail' : a.ramEstimate > 7600 ? 'warn' : 'pass', `work RAM estimate ${a.ramEstimate} of 8,160 bytes (${a.ramVariables} B of variables, the rest is the runtime and the VM tables${a.window ? ', with the window layer' : ''}); the build refuses above 7,900 (the stack would overflow)`, a.ramEstimate > 7600 ? 'Fewer or smaller arrays; a full-screen window layer costs about 900 B (set "gbc": { "winRows": N } in vly.json to give it fewer rows).' : undefined);
         }
       }
+      if (portable) portableProfile(r, args._[0] && /\.vly$/.test(args._[0]) ? analyzeGbc(args._[0]) : null);
       const mark = { pass: 'PASS', warn: 'WARN', fail: 'FAIL', info: 'INFO' };
-      let text = `quality check (${Math.round(frames / 60)} s of careless play): ${r.verdict.toUpperCase()}, ${r.summary}\n`;
+      let text = `${portable ? 'portable profile: ' : ''}quality check (${Math.round(frames / 60)} s of careless play): ${r.verdict.toUpperCase()}, ${r.summary}\n`;
       for (const c of r.checks) text += `  ${mark[c.status]}  ${c.id}: ${c.message}${c.hint ? `\n        -> ${c.hint}` : ''}\n`;
       return { text, data: r, ok: r.ok, exitCode: r.ok ? 0 : 1 };
     },
