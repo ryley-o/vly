@@ -102,21 +102,26 @@ Wire by the <b>names printed on the boards</b> (D0, WR, VIN, GND), never by posi
 <tr><td><b>8-bit side</b></td><td>D0 D1 D2 D3 D4 D5 D6 D7, WR, RD, CS, RST, Lite or Backlite, C/D (also written RS or D/C), Vin or 3-5V, GND</td><td><b>Yes: one strip of 20.</b></td></tr>
 <tr><td>SPI side</td><td>CLK, MISO, MOSI, CS, D/C, RST, Lite, IM0 IM1 IM2, and the SD card pins</td><td><b>No.</b> Leave it empty.</td></tr>
 </table>
+<div class="go"><b class="t">CONFIRMED from your photos (3 Dec): the 8-bit row is the one with D0 to D7</b>
+Your board is the HX8357D version (the chip name is printed on the back, above the orange ribbon). Hold it glass side up, the way your first photo shows it, with the green tab at the top right. The <b>top edge</b> is the 8-bit row. Its 20 holes, left to right: <span class="k">GND, Vin, CS, C/D, WR, RD, RST, Lite, X+, Y+, X-, Y-, D0, D1, D2, D3, D4, D5, D6, D7</span>. (From the Adafruit-logo side the same row reads backwards: D7 first, GND last. It is the row under "Bi-directional 8-bit 8080-type parallel".) The green tab sticks out at the <b>D7 end</b>.<br>
+The <b>bottom edge</b> (CLK, MISO, MOSI, IM0 to IM2, Card CS) is the SPI row: leave it empty. <b>So: solder the strip of 20 into the top edge only.</b></div>
 <p>Adafruit's own guide says, in a red box: <i>make sure you are soldering and connecting to the 8-bit side.</i> Put a small piece of tape on the 8-bit side and write "8" on it so you cannot mix them up later.</p>
 
-<h3>0.2 The mode jumper (IM2): look, do not touch</h3>
-<p>Near the middle of the display board there is a tiny jumper pad called <b>IM2</b>. It tells the display which way to listen: SPI or 8-bit. Adafruit's pages disagree about the factory setting (one says closed = 8-bit and open = SPI; another says only that the board is set by a jumper). So we do this: <b>leave it exactly as it came</b> for the first test. If the screen stays white at the end of Stage C, then we change it once. Take a close photo of it now, so we know the starting state.</p>
+<h3>0.2 The mode jumper (IM2): leave it open, do not touch</h3>
+<p>Near the left edge of the back, level with the middle of the display, there is a tiny pad called <b>IM2</b>, and the board's own print next to it says <b>"Close IM2 for SPI"</b>. So: <b>open = 8-bit mode, which is what we use. Never put solder on it.</b> In your photo the pad looks open (two gold halves with a thin gap between them), which is right. If you ever see a blob of solder or a bridge across it, that is the SPI setting: remove it with solder wick or by reheating and flicking it off.</p>
 
 <h3>0.3 The boost converter's pin labels</h3>
-<p>Turn the tiny green Pololu board over and read the three labels: <b>VIN, GND, VOUT</b>. Pololu says they are on the back and 0.1 inch apart, but it does not say the order. Use a magnifier or your phone camera. Write the order down: <span class="k">_____ _____ _____</span> (from the square pad). A wrong connection here can damage the display.</p>
+<div class="go"><b class="t">CONFIRMED from your photo: the order is VOUT, GND, VIN</b>
+The labels are on the back of the little green board (the side with the Pololu star logo). Hold it with the labels reading sideways like your photo, logo on the right: the three holes, <b>top to bottom, are VOUT, GND, VIN</b>. VIN is the hole nearest the logo.<br>
+<b>Before you solder the header on,</b> look at the board from that same side and put a dot with a marker on the <b>other side</b> (the side with the tiny chips) right behind the <b>VIN</b> hole. Once the header is on, the labels are hidden under the plastic, and the dot is how you tell the pins apart. Then: <b>dot = VIN (to the slide switch)</b>, middle = GND, far end = VOUT (3.3 V out, to the display and amplifier). A wrong connection here can damage the display.</div>
 
-<div class="stop"><b class="t">STOP-CHECK for phase 0: send me three photos</b>
+<div class="stop"><b class="t">STOP-CHECK for phase 0: DONE. Your three photos are in and checked (see the green boxes above)</b>
 <ol>
 <li>The front of the display with <b>both</b> rows of holes and their labels sharp enough to read.</li>
 <li>A close photo of the IM2 jumper pad.</li>
 <li>The back of the Pololu boost with the three labels readable.</li>
 </ol>
-I will answer with one message: "solder this row" and the boost order. <b>You can start soldering the amplifier and the boost (phase 1) while you wait. Do not solder the display until the row with D0 to D7 is confirmed, or until you can read D0 to D7 yourself on one row.</b></div>
+You can start phase 1: solder the display strip into the top edge (D0 to D7 row), the amplifier and the boost.</div>
 
 <h2>Phase 1 <span class="tag s">SOLDER</span> <span class="time">45 to 60 minutes</span></h2>
 <p>Four small jobs. Three of them are the same job: put a strip of pins through a board and solder it.</p>
@@ -182,11 +187,11 @@ Multimeter on DC volts. Slide the switch ON. Red probe on the boost converter's 
 <table><tr><th class="ck"></th><th class="n">Wire</th><th>From</th><th>To</th></tr><tr><td class="ck"><span class="chk"></span></td><td class="n">C1</td><td>3.3 V rail</td><td>display <b>Vin</b> (also written 3-5V)</td></tr><tr><td class="ck"><span class="chk"></span></td><td class="n">C2</td><td>3.3 V rail</td><td>display <b>RD</b> (read strobe: we never read, so tie it high)</td></tr><tr><td class="ck"><span class="chk"></span></td><td class="n">C3</td><td>GND rail</td><td>display <b>GND</b></td></tr><tr><td class="ck"><span class="chk"></span></td><td class="n">C4</td><td>Pico GP10 (pin 14)</td><td>display <b>D0</b></td></tr><tr><td class="ck"><span class="chk"></span></td><td class="n">C5</td><td>Pico GP11 (pin 15)</td><td>display <b>D1</b></td></tr><tr><td class="ck"><span class="chk"></span></td><td class="n">C6</td><td>Pico GP12 (pin 16)</td><td>display <b>D2</b></td></tr><tr><td class="ck"><span class="chk"></span></td><td class="n">C7</td><td>Pico GP13 (pin 17)</td><td>display <b>D3</b></td></tr><tr><td class="ck"><span class="chk"></span></td><td class="n">C8</td><td>Pico GP14 (pin 19)</td><td>display <b>D4</b></td></tr><tr><td class="ck"><span class="chk"></span></td><td class="n">C9</td><td>Pico GP15 (pin 20)</td><td>display <b>D5</b></td></tr><tr><td class="ck"><span class="chk"></span></td><td class="n">C10</td><td>Pico GP16 (pin 21)</td><td>display <b>D6</b></td></tr><tr><td class="ck"><span class="chk"></span></td><td class="n">C11</td><td>Pico GP17 (pin 22)</td><td>display <b>D7</b></td></tr><tr><td class="ck"><span class="chk"></span></td><td class="n">C12</td><td>Pico GP18 (pin 24)</td><td>display <b>WR</b></td></tr><tr><td class="ck"><span class="chk"></span></td><td class="n">C13</td><td>Pico GP19 (pin 25)</td><td>display <b>C/D</b> (also called RS or D/C)</td></tr><tr><td class="ck"><span class="chk"></span></td><td class="n">C14</td><td>Pico GP20 (pin 26)</td><td>display <b>CS</b></td></tr><tr><td class="ck"><span class="chk"></span></td><td class="n">C15</td><td>Pico GP21 (pin 27)</td><td>display <b>RST</b></td></tr><tr><td class="ck"><span class="chk"></span></td><td class="n">C16</td><td>Pico GP22 (pin 29)</td><td>display <b>Lite</b> (the backlight)</td></tr></table>
 <div class="go"><b class="t">STOP-CHECK for Stage C: switch ON, USB cable OUT</b>
 <b>Go if</b> the backlight comes on, then about a second later the VLY-1 logo drops onto the screen and the ECHO title appears.<br>
-<b>Backlight on but the screen stays white or blank:</b> that is the mode jumper (0.2). Switch OFF. Take a photo of the IM2 pad. Then bridge it with a small blob of solder (or, if it was already bridged, remove the solder), put the power on again and look. Tell me what you saw before and after.<br>
+<b>Backlight on but the screen stays white or blank:</b> check the mode jumper (0.2). Switch OFF. Look at the IM2 pad: it must be <b>open</b> (no solder across it). If it is bridged, remove the bridge and try again. If it is open, <b>do not bridge it</b> (closing it selects SPI, which is the wrong mode). Instead go back through the display wires (stage C) one by one. Send me a photo of the wiring and what you saw.<br>
 <b>Picture mirrored, rotated or the colours wrong:</b> not a wiring error. Take a photo and tell me which; it is a one-line firmware setting and I will send a new file.<br>
 <b>Nothing at all, no backlight:</b> measure the 3.3 V rail; check C1 and C3; check the three display wires are on the 8-bit row.<br>
 <b>Garbled picture:</b> two data wires are probably swapped. Compare C4 to C11 with the table, one by one.<br>
-<b>Still white after trying IM2:</b> switch OFF, plug in USB with BOOTSEL held, and load <span class="k">vly1-stage1-ili9488-backup.uf2</span> instead (same steps as Stage B), then try again.</div>
+<b>Still white after the wires check out:</b> switch OFF, plug in USB with BOOTSEL held, and load <span class="k">vly1-stage1-ili9488-backup.uf2</span> instead (same steps as Stage B), then try again.</div>
 
 </div><div class="stage"><h3>Stage D: sound</h3>
 <p>The amplifier's trim pot sets the volume. <b>Turn it to the quietest end before the first power-up.</b> Leave the amplifier's Shutdown pin empty (the board holds it on). The speaker wires go into the green terminal block: loosen the screw, push the bare wire in, tighten. Either way round works.</p>
@@ -253,7 +258,7 @@ Send a photo of the plate with the display glass, battery holder, speaker, ampli
 <h2>Reference: what can go wrong, in order of likelihood</h2>
 <table>
 <tr><th style="width:30%">What you see</th><th>What to do</th></tr>
-<tr><td>Backlight on, screen white</td><td>The mode jumper IM2 (0.2, Stage C). If that does not fix it, the backup firmware.</td></tr>
+<tr><td>Backlight on, screen white</td><td>IM2 must be open, never bridged (0.2). Then re-check the display wires (Stage C). If that does not fix it, the backup firmware.</td></tr>
 <tr><td>Mirrored or rotated picture, wrong colours</td><td>One-line firmware setting. Photo, then I send a new file.</td></tr>
 <tr><td>Garbled picture</td><td>Two data wires swapped. Check C4 to C11 one by one.</td></tr>
 <tr><td>No backlight, nothing</td><td>3.3 V rail (Stage A), display Vin and GND, and the three display wires on the 8-bit row.</td></tr>
@@ -265,8 +270,8 @@ Send a photo of the plate with the display glass, battery holder, speaker, ampli
 <h2>Reference: what I have not verified</h2>
 <p>So you know where the soft spots are:</p>
 <ul>
-<li><b>The firmware has never driven a real display.</b> Most likely first problems: white screen (IM2), mirrored or wrong colours.</li>
-<li><b>IM2's factory setting</b> for your exact board revision. Phase 0 and Stage C handle it by test.</li>
+<li><b>The firmware has never driven a real display.</b> Most likely first problems: white screen (a loose or wrong display wire), mirrored or wrong colours.</li>
+<li><b>IM2's factory state:</b> the board says &quot;Close IM2 for SPI&quot; and your photo looks open. Treated as known; if the screen stays white we check the pad is open.</li>
 <li><b>The boost converter's pin order.</b> You read it in phase 0.</li>
 <li><b>The order of pins along the display's 8-bit row.</b> That is why we wire by label.</li>
 <li><b>The amplifier's hole spacing</b> (7.1 or 9.8 mm between centres), which the plate decides.</li>
