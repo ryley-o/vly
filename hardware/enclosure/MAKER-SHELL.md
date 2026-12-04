@@ -21,10 +21,14 @@ Size: 176 x 128 x 54 mm. The biggest part (front, 176 x 128) fits the A1 mini's 
 
 All of these overlap tests pass (OpenSCAD intersections): decks vs display, decks vs front shell, decks vs caps, display vs front, battery vs breadboard, battery vs speaker, breadboard / battery / speaker / display vs back shell, front vs back shell.
 
-## Unverified numbers (please measure, then change the number at the top of the file)
+## Measured by the owner
 
-- Breadboard length, width and thickness. Looked up: full-size 830-point boards come in two sizes. Generic and SparkFun boards are about 165.1 x 53.3-55.9 x 8.5 mm (what the model assumes). Adafruit 239 is 7 x 2.2 in = 177.8 x 55.9 mm per DigiKey (Adafruit's own page lists it inconsistently). The 177.8 mm one will NOT fit this body (inside width is 170 mm), so measure yours before printing the back half.
-- The display's four corner holes: spacing (read from your photo: 91.4 x 61) and diameter (needs to be 2.6 mm or more for M2.5). Adafruit's pages give only the PCB (56 x 97 x 2 mm) and glass (56 x 85 x 4 mm), not the holes. The front half is the fit check for this: lay the display board on the four posts.
+- Breadboard length 165 mm (fits; the 177.8 mm Adafruit 239 would not).
+- Display corner holes: M2.5, 91.5 x 61 mm apart on centre.
+
+## Still assumed (change the number at the top of the file)
+
+- Breadboard width and thickness (55.9 x 8.5 mm, typical for a 165 mm board) and where the Pico sits on it.
 - The glass offset on the board (assumed 1 mm toward the SPI end).
 
-Print nothing until the breadboard build works.
+Print the front half and buttons first as a fit check. The back half needs the breadboard width and thickness confirmed.

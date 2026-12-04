@@ -24,14 +24,14 @@ post_end = 48;                       // the front posts end here (z); the back b
 
 // ---- display: Adafruit 3.5" breakout (2050) in landscape; its 8-bit pin row is on the LEFT end ----
 pcb_w = 97; pcb_h = 67; pcb_t = 2; pcb_cx = 0; pcb_cy = 22;
-hole_dx = 45.7; hole_dy = 30.5;      // the four corner mounting holes, 91.4 x 61 apart (read off the owner's photo: UNVERIFIED, and the hole diameter is unknown: M2.5 needs 2.6 or more)
+hole_dx = 45.75; hole_dy = 30.5;     // the four corner mounting holes, M2.5, 91.5 x 61 mm apart on centre (measured by the owner)
 glass_w = 84.07; glass_h = 54.34; glass_t = 3.3; glass_cx = 1; glass_cy = 22;   // the glass sits about 1 mm toward the SPI (right) end of the board
 win_w = 76; win_h = 51;              // the window: a little bigger than the active area (73.44 x 48.96)
 stack = 14.3;                        // glass front to the tips of the header pins (verified by the owner)
 post_d = 6.4;  post_top = wall + glass_t + 0.1;      // the board rests on these; the glass is pinched between it and the front wall
 
 // ---- parts that live in the back ----
-bb_l = 165.1; bb_w = 55.9; bb_t = 8.5;               // full-size breadboard (Adafruit 239): UNVERIFIED, measure it
+bb_l = 165.0; bb_w = 55.9; bb_t = 8.5;               // full-size breadboard: length 165 measured by the owner; width and thickness typical (UNVERIFIED)
 bat_l = 68.2; bat_w = 34.4; bat_t = 18.8;            // 2 x AA holder (verified)
 bat_cx = -30; bat_cy = 28;
 open_l = 54;  open_w = 31.5;                         // the opening for the battery door
