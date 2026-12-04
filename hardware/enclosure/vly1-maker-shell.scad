@@ -54,6 +54,9 @@ ears_dpad = [[dp[0] - ar, dp[1] + ar], [dp[0] + ar, dp[1] - ar]];
 ears_ab = [[60, 21], [72, 9]];
 ears_ss = [[0, -38], [24, -38]];
 all_buttons = concat(buttons_dpad, buttons_ab, buttons_ss);
+round_buttons = concat(buttons_ab, buttons_ss);       // A, B, START, SELECT are round caps; the d-pad is one plus-shaped rocker
+dp_aw = 10.4; dp_L = ar + 5.4;                        // d-pad arm width, and centre to arm tip
+dp_nub = 0.2;                                         // little pivot under the middle of the rocker
 all_ears = concat(ears_dpad, ears_ab, ears_ss);
 
 // ---- derived ----
@@ -77,7 +80,8 @@ module front() {
       for (e = all_ears) translate([e[0], e[1], wall - 0.01]) cylinder(d = 6.5, h = deck_z - wall + 0.01);                                                // posts for the button decks
     }
     translate([glass_cx, glass_cy, -0.1]) translate([-win_w / 2, -win_h / 2, 0]) cube([win_w, win_h, wall + 0.2]);                                       // the window
-    for (b = all_buttons) translate([b[0], b[1], -0.1]) cylinder(d = hole_d, h = wall + 0.2);                                                           // button holes
+    for (b = round_buttons) translate([b[0], b[1], -0.1]) cylinder(d = hole_d, h = wall + 0.2);
+    translate([dp[0], dp[1], -0.1]) linear_extrude(wall + 0.2) cross2d(dp_L + 0.3, dp_aw + 0.6);          // the d-pad hole is a plus                                                           // button holes
     for (sx = [-1, 1], sy = [-1, 1]) translate([pcb_cx + sx * hole_dx, pcb_cy + sy * hole_dy, wall - 0.6]) cylinder(d = 2.2, h = post_top - wall + 0.8);   // pilot holes for the display screws
     for (p = join_pts) translate([p[0], p[1], post_end - 12]) cylinder(d = 2.2, h = 12.1);                                                               // pilot holes for the long screws
     for (e = all_ears) translate([e[0], e[1], wall - 2.2]) cylinder(d = 2.2, h = deck_z - wall + 2.3);                                                  // pilot holes for the deck screws
@@ -156,6 +160,12 @@ module power_slider() {   // the thumb cap that rides on the switch lever and po
 // ---------------------------------------------------------------------------------------------------------------
 // BUTTONS. A cap goes in from the REAR through the wall hole (the round cap pokes out, the flange stays behind the wall); then a deck plate
 // screws on behind the flanges. The deck holds the tact switches (pressed in from the rear, legs out the back); you solder wires to the legs.
+module cross2d(L, w) { offset(r = 1.2) offset(delta = -1.2) union() { square([2 * L, w], center = true); square([w, 2 * L], center = true); } }
+module dpad_cap() {   // the rocker: a plus that presses the tact under whichever arm you push. Print top face down.
+  linear_extrude(wall + cap_out) cross2d(dp_L, dp_aw);
+  translate([0, 0, wall + cap_out - 0.01]) linear_extrude(flange_t + 0.01) cross2d(dp_L + 1.8, dp_aw + 3);
+  translate([0, 0, wall + cap_out + flange_t - 0.02]) cylinder(d = 3, h = dp_nub + 0.02);
+}
 module cap() {   // print top face down
   cylinder(d = cap_d, h = wall + cap_out);
   translate([0, 0, wall + cap_out - 0.01]) cylinder(d = flange_d, h = flange_t + 0.01);
@@ -192,7 +202,9 @@ module ghost_parts() {
   ghost_breadboard();
   color("#8a5") translate([bat_cx - bat_l / 2, bat_cy - bat_w / 2, T - wall - bat_t]) cube([bat_l, bat_w, bat_t]);
   color("#555") translate([spk_x, spk_y, T - wall - spk_t]) cylinder(d = spk_d, h = spk_t);
-  for (b = all_buttons) { color("#e0452f") translate([b[0], b[1], -cap_out]) cap(); color("#333") translate([b[0] - tact_l / 2, b[1] - tact_w / 2, deck_z + lip_t]) cube([tact_l, tact_w, tact_h + 3.5]); }
+  for (b = round_buttons) { color("#e0452f") translate([b[0], b[1], -cap_out]) cap(); }
+  color("#e0452f") translate([dp[0], dp[1], -cap_out]) dpad_cap();
+  for (b = all_buttons) color("#333") translate([b[0] - tact_l / 2, b[1] - tact_w / 2, deck_z + lip_t]) cube([tact_l, tact_w, tact_h + 3.5]);
 }
 module assembly(show_back = true, show_ghosts = true) {
   color("#f5c63c") front();
@@ -213,6 +225,7 @@ else if (part == "back") back();
 else if (part == "door") battery_door();
 else if (part == "slider") power_slider();
 else if (part == "cap") cap();
+else if (part == "dpad") dpad_cap();
 else if (part == "deck_dpad") deck(buttons_dpad, ears_dpad);
 else if (part == "deck_ab") deck(buttons_ab, ears_ab);
 else if (part == "deck_ss") deck(buttons_ss, ears_ss);

@@ -11,7 +11,7 @@ clean:
 	rm -rf build
 
 # The stage 1 MAKER shell (big and roomy, holds the breadboard build). Parts print flat as modelled.
-MAKER = front back door slider cap deck_dpad deck_ab deck_ss
+MAKER = front back door slider cap dpad deck_dpad deck_ab deck_ss
 maker: $(MAKER:%=build/maker-%.stl)
 build/maker-%.stl: vly1-maker-shell.scad
 	@mkdir -p build

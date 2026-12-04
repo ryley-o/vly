@@ -8,7 +8,7 @@ Size: 176 x 128 x 54 mm. The biggest part (front, 176 x 128) fits the A1 mini's 
 
 - **Front half** (22 mm deep, prints front face down): the display window, eight button holes, four posts for the display's corner screws, four long posts for the join screws, six short posts for the button decks.
 - **Back half** (32 mm deep, prints rear face down): the full-size breadboard lies on the floor in the lower part (Pico, amplifier, boost converter and the audio filter stay on it exactly as in the build guide, phase 2); battery holder in a cradle with a door in the rear; speaker in a ring with grille slots; the slide switch in the top edge with a printed thumb slider; a hole in the left end for the Pico's micro-USB plug (flashing).
-- **Buttons**: eight round caps go in from the rear through the wall; three small "decks" screw on behind them and hold the tact switches. You solder one wire to each switch (plus a shared ground) and plug the other ends into the breadboard. The d-pad is four separate caps.
+- **Buttons**: eight round caps go in from the rear through the wall; three small "decks" screw on behind them and hold the tact switches. You solder one wire to each switch (plus a shared ground) and plug the other ends into the breadboard. The d-pad is one plus-shaped rocker (`maker-dpad.stl`) that presses the tact under whichever arm you push; A, B, START and SELECT are the round caps (`maker-cap.stl`, print 4).
 - **Display**: the board screws onto four posts behind the window; its 8-bit pin row is on the left end of the console, so the female jumper wires drop straight down to the breadboard. No parts are glued.
 
 ## Shopping and screws
