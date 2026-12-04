@@ -9,3 +9,14 @@ previews:
 	xvfb-run -a openscad -o preview-back-inside.png --imgsize=1200,800 --camera=40,-30,230,0,0,0 --projection=p --colorscheme=Tomorrow -D 'part="back"' vly1-handheld.scad
 clean:
 	rm -rf build
+
+# The stage 1 MAKER shell (big and roomy, holds the breadboard build). Parts print flat as modelled.
+MAKER = front back door slider cap deck_dpad deck_ab deck_ss
+maker: $(MAKER:%=build/maker-%.stl)
+build/maker-%.stl: vly1-maker-shell.scad
+	@mkdir -p build
+	openscad -o $@ -D 'part="$*"' vly1-maker-shell.scad
+maker-previews:
+	xvfb-run -a openscad -o preview-maker-front.png --imgsize=1500,1000 --camera=0,0,27,-125,0,155,520 --projection=p --colorscheme=Tomorrow -D 'part="front_open"' vly1-maker-shell.scad
+	xvfb-run -a openscad -o preview-maker-layout.png --imgsize=1500,1100 --camera=0,0,30,0,180,0,320 --projection=p --colorscheme=Tomorrow -D 'part="back_layout"' vly1-maker-shell.scad
+	xvfb-run -a openscad -o preview-maker-rear.png --imgsize=1500,1000 --camera=0,0,27,-35,-25,0,520 --projection=p --colorscheme=Tomorrow -D 'part="assembly"' vly1-maker-shell.scad
