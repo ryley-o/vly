@@ -36,3 +36,20 @@ All of these overlap tests pass (OpenSCAD intersections): decks vs display, deck
 - The glass offset on the board (assumed 1 mm toward the SPI end).
 
 Print the front half and buttons first as a fit check. The back half needs the breadboard width and thickness confirmed.
+
+## Shell v2: what the carrier board needs (not drawn yet)
+
+The carrier board (`../pcb/carrier/`) replaces the breadboard. The shell changes to match, after the board is approved:
+
+- **Board**: 96.6 x 100 mm, x -48.3 to 48.3 and y -45 to 55 in the shell's front-view frame (display centre at y 22). Its rear face
+  is the split plane: wall 3 + glass-to-PCB-back 6.4 + 11 mm standoffs + 1.6 board = 22.0 = the front half's depth.
+- **Posts**: the four display posts stay (91.44 x 60.96 mm, M2.5); add two more M2.5 holes at (+-44.5, -41) for the
+  lower corners, to hold the board against USB-plug force.
+- **USB**: the Pico's connector faces the bottom wall at x 0, 0.2 mm inside the board edge. The bottom wall's inner face must come to
+  about y -46.5 and carry a slot about 9 wide x 4 tall for the micro-USB, centre about 12.3 mm behind the board's rear face
+  (sockets 8.5 + Pico 1.0 + half the connector 1.4... check against the real cable plug, which is bigger than the socket).
+  So the shell loses about 14.5 mm of height (128 -> about 113), and START / SELECT (y -38) move up about 2 mm.
+- **Battery holder**: rides above the Pico, in the box x -34 to 34, y 11.5 to 46 behind the display; it is 18.8 thick plus the
+  rear wall, which fits the 29 mm of rear cavity. Its lead comes out of the end, so the cradle needs the real wire position (to be measured).
+- **Height budget on the rear**: Pico on sockets 12.3, amplifier on its socket about 19.5 with the terminal block up, screw terminals about 10, battery holder 18.8.
+- The breadboard pocket goes away. Button wires reach the pads on the carrier's left edge; the A/B pair on the right side runs over the top.

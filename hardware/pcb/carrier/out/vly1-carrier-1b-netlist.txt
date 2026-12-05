@@ -1,0 +1,109 @@
+C1  C_Disc_D5.0mm_W2.5mm_P5.00mm  (B.Cu)
+   pad 1   AUDIN
+   pad 2   GND
+C2  CP_Radial_D6.3mm_P2.50mm  (B.Cu)
+   pad 1   V33
+   pad 2   GND
+C3  CP_Radial_D6.3mm_P2.50mm  (B.Cu)
+   pad 1   VSW
+   pad 2   GND
+J1  PinSocket_1x20_P2.54mm_Vertical  (F.Cu)
+   pad 1   D7
+   pad 2   D6
+   pad 3   D5
+   pad 4   D4
+   pad 5   D3
+   pad 6   D2
+   pad 7   D1
+   pad 8   D0
+   pad 9   -
+   pad 10  -
+   pad 11  -
+   pad 12  -
+   pad 13  LITE
+   pad 14  RST
+   pad 15  V33
+   pad 16  WR
+   pad 17  CD
+   pad 18  CS
+   pad 19  V33
+   pad 20  GND
+J10  PinHeader_1x03_P2.54mm_Vertical  (B.Cu)
+   pad 1   GND
+   pad 2   START
+   pad 3   SELECT
+J11  PinHeader_1x03_P2.54mm_Vertical  (B.Cu)
+   pad 1   GND
+   pad 2   V33
+   pad 3   VSW
+J2  PinSocket_1x20_P2.54mm_Vertical  (B.Cu)
+   pad 1   -
+   pad 2   -
+   pad 3   GND
+   pad 4   UP
+   pad 5   DOWN
+   pad 6   LEFT
+   pad 7   RIGHT
+   pad 8   GND
+   pad 9   A
+   pad 10  B
+   pad 11  START
+   pad 12  SELECT
+   pad 13  GND
+   pad 14  D0
+   pad 15  D1
+   pad 16  D2
+   pad 17  D3
+   pad 18  GND
+   pad 19  D4
+   pad 20  D5
+J3  PinSocket_1x20_P2.54mm_Vertical  (B.Cu)
+   pad 1   D6
+   pad 2   D7
+   pad 3   GND
+   pad 4   WR
+   pad 5   CD
+   pad 6   CS
+   pad 7   RST
+   pad 8   GND
+   pad 9   LITE
+   pad 10  -
+   pad 11  AUDRAW
+   pad 12  -
+   pad 13  GND
+   pad 14  -
+   pad 15  -
+   pad 16  -
+   pad 17  -
+   pad 18  GND
+   pad 19  VSW
+   pad 20  -
+J4  TerminalBlock_bornier-2_P5.08mm  (B.Cu)
+   pad 1   BATP
+   pad 2   GND
+J5  TerminalBlock_bornier-2_P5.08mm  (B.Cu)
+   pad 1   BATP
+   pad 2   VSW
+J6  PinSocket_1x03_P2.54mm_Vertical  (B.Cu)
+   pad 1   VSW
+   pad 2   GND
+   pad 3   V33
+J7  PinSocket_1x05_P2.54mm_Vertical  (B.Cu)
+   pad 1   AUDIN
+   pad 2   GND
+   pad 3   -
+   pad 4   V33
+   pad 5   GND
+J8  PinHeader_1x05_P2.54mm_Vertical  (B.Cu)
+   pad 1   GND
+   pad 2   UP
+   pad 3   DOWN
+   pad 4   LEFT
+   pad 5   RIGHT
+J9  PinHeader_1x03_P2.54mm_Vertical  (B.Cu)
+   pad 1   GND
+   pad 2   A
+   pad 3   B
+R1  R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal  (B.Cu)
+   pad 1   AUDRAW
+   pad 2   AUDIN

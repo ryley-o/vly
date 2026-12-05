@@ -1,0 +1,12 @@
+ref,qty,part,notes
+J1,1,"1x20 female header 2.54 mm (tall socket, about 8.5 mm)","display socket, front face"
+J2 J3,2,"1x20 female header 2.54 mm","Pico 2 sockets, rear face"
+J6,1,"1x3 female header 2.54 mm","boost module (Pololu U1V10F3 with its 3 pins)"
+J7,1,"1x5 female header 2.54 mm","PAM8302 amplifier (its 5-pin header)"
+J4 J5,2,"2-position screw terminal, 5.08 mm pitch","cells, slide switch"
+R1,1,"1 kohm resistor, 1/4 W axial","audio"
+C1,1,"0.1 uF ceramic disc, 5 mm pitch","audio"
+C2 C3,2,"100 uF electrolytic, up to 6.3 mm diameter, 2.5 mm pitch (+ at pad 1, the square-marked side)","optional but recommended: 3.3 V rail (C2), cell side (C3)"
+J8 J9 J10 J11,4,"pin header 1x5, 1x3, 1x3, 1x3 (male, 2.54 mm)","optional: button wires and test points can be soldered straight into the holes"
+H1-H4,4,"M2.5 standoff 11 mm, female-female","display posts (holes on the board, not parts)"
+-,8,"M2.5 x 5 mm screw","4 into the standoffs from the rear of the carrier, 4 through the display"
