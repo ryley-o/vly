@@ -11,6 +11,10 @@ Size: 176 x 128 x 54 mm. The biggest part (front, 176 x 128) fits the A1 mini's 
 - **Buttons**: eight round caps go in from the rear through the wall; three small "decks" screw on behind them and hold the tact switches. You solder one wire to each switch (plus a shared ground) and plug the other ends into the breadboard. The d-pad is one plus-shaped rocker (`maker-dpad.stl`) that presses the tact under whichever arm you push; A, B, START and SELECT are the round caps (`maker-cap.stl`, print 4).
 - **Display**: the board screws onto four posts behind the window; its 8-bit pin row is on the left end of the console, so the female jumper wires drop straight down to the breadboard. No parts are glued.
 
+## Button stack (revised after the first print)
+
+First print: caps stuck out only 0.8 mm, and the flange sat 0.2 mm from the deck and 0.1 mm from the tact pad, so there was no travel and no click. Now (z from the front face): wall 0 to 3, flange 3 to 4.6, a 0.8 mm nub on the back of each cap that rests on the tact pad (z 5.4), deck front face at z 5.7. The tact spring pushes the cap forward against the wall, so it rests 2.0 mm proud; pressing it moves it back until the tact bottoms out, and the flange never touches the deck (about 1.1 mm of room for a 0.25 mm stroke). Holes are 11.0 mm for 10.0 mm caps (0.5 mm per side, with a chamfer on the hole and on the cap's top edge, because printing squashes the first layer inward). The d-pad rocker has one nub over each tact, resting 0.1 mm short of the pad so rocking one arm does not click its neighbours. A dab of glue on each tact body keeps it in its pocket (the press pushes it toward the rear).
+
 ## Shopping and screws
 
 - M2.5 screws: about 14 x 8 mm (display 4, button decks 6, battery door 2, plus spares) and 4 x 16 mm (join). They cut their own thread in the printed posts.

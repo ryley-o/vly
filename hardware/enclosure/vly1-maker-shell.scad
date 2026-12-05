@@ -42,9 +42,15 @@ pw_lever = 2.5; pw_lever_l = 4.6; pw_lever_t = 2.1; pw_travel = 2.5;
 screw_d = 2.6;
 
 // ---- buttons ----
-cap_d = 10.0; hole_d = 10.6; flange_d = 12.4; flange_t = 1.8; cap_out = 0.8;   // the cap pokes out 0.8 mm; the flange sits behind the wall
+// Button stack (z from the front face): wall 0..3 | flange 3..4.6 | nub 4.6..5.4 touches the tact pad | deck front face 5.7.
+// The cap rests forward against the wall (tact spring pushes it), pokes out cap_out, and has room to travel back until the tact itself
+// bottoms out (the flange never reaches the deck: 0.8 nub + 0.3 more = 1.1 mm of room for a 0.25 mm tact stroke).
+cap_d = 10.0; hole_d = 11.0; flange_d = 13.0; flange_t = 1.6; cap_out = 2.0; nub_h = 0.8; nub_d = 1.6; chamf = 0.4;
 tact_l = 6.0; tact_w = 3.5; tact_h = 3.6;            // tact switch body (verified): legs come out of the back
-deck_z = 5.0; deck_t = 4.2; lip_t = 0.6;             // the deck plate that holds the tacts: front face at z = 5.0
+lip_t = 0.4; pad_over = 0.7;                         // lip in front of the tact body; the tact pad sticks out 0.7 mm in front of the body
+pad_top = wall + flange_t + nub_h;                   // where the pad tip rests against the cap nub (z = 5.4)
+deck_z = pad_top + pad_over - lip_t;                 // deck front face (z = 5.7)
+deck_t = lip_t + tact_h + 0.4;                       // deck thickness
 ar = 10.0;                                           // d-pad arm length
 dp = [-67, 14];                                      // d-pad centre
 buttons_dpad = [[dp[0], dp[1] + ar], [dp[0], dp[1] - ar], [dp[0] - ar, dp[1]], [dp[0] + ar, dp[1]]];   // UP DOWN LEFT RIGHT
@@ -56,7 +62,7 @@ ears_ss = [[0, -38], [24, -38]];
 all_buttons = concat(buttons_dpad, buttons_ab, buttons_ss);
 round_buttons = concat(buttons_ab, buttons_ss);       // A, B, START, SELECT are round caps; the d-pad is one plus-shaped rocker
 dp_aw = 10.4; dp_L = ar + 5.4;                        // d-pad arm width, and centre to arm tip
-dp_nub = 0.2;                                         // little pivot under the middle of the rocker
+dp_gap = 0.1;                                         // the rocker nubs rest 0.1 mm short of the pads: stops neighbours clicking when you rock
 all_ears = concat(ears_dpad, ears_ab, ears_ss);
 
 // ---- derived ----
@@ -80,8 +86,8 @@ module front() {
       for (e = all_ears) translate([e[0], e[1], wall - 0.01]) cylinder(d = 6.5, h = deck_z - wall + 0.01);                                                // posts for the button decks
     }
     translate([glass_cx, glass_cy, -0.1]) translate([-win_w / 2, -win_h / 2, 0]) cube([win_w, win_h, wall + 0.2]);                                       // the window
-    for (b = round_buttons) translate([b[0], b[1], -0.1]) cylinder(d = hole_d, h = wall + 0.2);
-    translate([dp[0], dp[1], -0.1]) linear_extrude(wall + 0.2) cross2d(dp_L + 0.3, dp_aw + 0.6);          // the d-pad hole is a plus                                                           // button holes
+    for (b = round_buttons) { translate([b[0], b[1], -0.1]) cylinder(d = hole_d, h = wall + 0.2); translate([b[0], b[1], -0.01]) cylinder(d1 = hole_d + 2 * chamf, d2 = hole_d, h = chamf); }   // hole with a lead-in chamfer (printing squashes the first layer inward)
+    translate([dp[0], dp[1], -0.1]) linear_extrude(wall + 0.2) cross2d(dp_L + 0.5, dp_aw + 1.0);          // the d-pad hole is a plus                                                           // button holes
     for (sx = [-1, 1], sy = [-1, 1]) translate([pcb_cx + sx * hole_dx, pcb_cy + sy * hole_dy, wall - 0.6]) cylinder(d = 2.2, h = post_top - wall + 0.8);   // pilot holes for the display screws
     for (p = join_pts) translate([p[0], p[1], post_end - 12]) cylinder(d = 2.2, h = 12.1);                                                               // pilot holes for the long screws
     for (e = all_ears) translate([e[0], e[1], wall - 2.2]) cylinder(d = 2.2, h = deck_z - wall + 2.3);                                                  // pilot holes for the deck screws
@@ -162,13 +168,15 @@ module power_slider() {   // the thumb cap that rides on the switch lever and po
 // screws on behind the flanges. The deck holds the tact switches (pressed in from the rear, legs out the back); you solder wires to the legs.
 module cross2d(L, w) { offset(r = 1.2) offset(delta = -1.2) union() { square([2 * L, w], center = true); square([w, 2 * L], center = true); } }
 module dpad_cap() {   // the rocker: a plus that presses the tact under whichever arm you push. Print top face down.
-  linear_extrude(wall + cap_out) cross2d(dp_L, dp_aw);
+  translate([0, 0, 0]) linear_extrude(wall + cap_out) offset(delta = -0.0) cross2d(dp_L, dp_aw);
   translate([0, 0, wall + cap_out - 0.01]) linear_extrude(flange_t + 0.01) cross2d(dp_L + 1.8, dp_aw + 3);
-  translate([0, 0, wall + cap_out + flange_t - 0.02]) cylinder(d = 3, h = dp_nub + 0.02);
+  for (v = buttons_dpad) translate([v[0] - dp[0], v[1] - dp[1], wall + cap_out + flange_t - 0.02]) cylinder(d = nub_d, h = nub_h - dp_gap + 0.02);   // one nub over each tact
 }
 module cap() {   // print top face down
-  cylinder(d = cap_d, h = wall + cap_out);
+  cylinder(d1 = cap_d - 2 * chamf, d2 = cap_d, h = chamf + 0.01);                  // chamfered top edge (it sits on the bed: no squashed lip to jam in the hole)
+  translate([0, 0, chamf]) cylinder(d = cap_d, h = wall + cap_out - chamf);
   translate([0, 0, wall + cap_out - 0.01]) cylinder(d = flange_d, h = flange_t + 0.01);
+  translate([0, 0, wall + cap_out + flange_t - 0.02]) cylinder(d = nub_d, h = nub_h + 0.02);   // the nub presses the tact pad
 }
 module deck(pts, ears) {   // print with the front face (the thin lip layer) down
   difference() {
@@ -177,7 +185,7 @@ module deck(pts, ears) {   // print with the front face (the thin lip layer) dow
     }
     for (p = pts) translate([p[0], p[1], 0]) {
       translate([-3.4 / 2, -2.0 / 2, -0.1]) cube([3.4, 2.0, lip_t + 0.2]);                          // the tact's pad comes through here
-      translate([-(tact_l + 0.3) / 2, -(tact_w + 0.3) / 2, lip_t]) cube([tact_l + 0.3, tact_w + 0.3, deck_t]);     // the tact body, from the rear
+      translate([-(tact_l + 0.2) / 2, -(tact_w + 0.2) / 2, lip_t]) cube([tact_l + 0.2, tact_w + 0.2, deck_t]);     // the tact body, from the rear
     }
     for (e = ears) translate([e[0], e[1], -0.1]) cylinder(d = screw_d + 0.5, h = deck_t + 0.2);     // screw holes
   }
