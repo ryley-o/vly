@@ -22,7 +22,7 @@ built yet. The next section says exactly what is proven and what is not.
 |---|---|
 | The machine in C (`c/vly.c`), scanline renderer, audio synthesis | done; identical to the JavaScript reference on every conformance case |
 | Device layer (`hardware/device.c`, `hal.h`) | done; **tested on a computer** with real cartridges through a stub HAL, frame by frame against the reference renderer, with audio sample counts and a save round trip |
-| Firmware (`hardware/rp2040/`) | **builds for real** against Pico SDK 2.1.1 for the RP2040 and the RP2350 (Pico and Pico 2), with two display boards (1.54 inch SPI, 3.5 inch 8-bit parallel through PIO and DMA); about 17 KB of code, 140 KB of RAM; **never run on a board** |
+| Firmware (`hardware/rp2040/`) | **builds for real** against Pico SDK 2.1.1 for the RP2040 and the RP2350 (Pico and Pico 2), with two display boards (1.54 inch SPI, 3.5 inch 8-bit parallel through PIO and DMA); about 17 KB of code, 140 KB of RAM; **ran on a real Pico 2 on 5 Dec 2026** (HX8357D display: correct picture, one button confirmed; the rest not yet tested) |
 | Schematic, PCB, enclosure | described below; **not drawn** |
 | Performance on an RP2040 | **estimated**, not measured (see the budget below) |
 

@@ -18,4 +18,4 @@ make -C hardware check-rp2040    # type-check the RP2040 firmware against the st
 ```
 
 The full story, with pinout, display options, power and enclosure, is in [docs/hardware.md](../docs/hardware.md).
-Nothing here has been built or run on a real board.
+The stage 1 firmware has run on a real board (HX8357D display, 5 Dec 2026): picture and one button confirmed. Everything else here is still untested on hardware.
