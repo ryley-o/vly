@@ -9,3 +9,5 @@ Ready to flash: hold BOOTSEL, plug the USB cable in, drop the file on the drive 
 
 Pins are the ones in `rp2040/config.h` (data GP10-GP17, WR GP18, C/D GP19, CS GP20, RST GP21, backlight GP22, audio GP26, buttons GP2-GP9).
 Built with Pico SDK 2.1.1, `-DPICO_BOARD=pico2 -DVLY_DISPLAY=parallel`, cartridge `echo` rev 7. Never run on a real board yet.
+
+| `vly1-diag-display.uf2` | HX8357D and ILI9488 | display diagnostic (source `rp2040/diag/diag.c`): slow bit-banged writes, fills the screen with solid colours, the Pico's LED blinks 1/2/3 times for the init table in use |
