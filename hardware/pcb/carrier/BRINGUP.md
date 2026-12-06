@@ -3,6 +3,22 @@
 Goal: a console that plays from cells with eight working buttons and sound, with no breadboard. Work in this order and stop at the first step that fails:
 every step has a "good" result you can check with a multimeter or your eyes. Send me the step number and what you saw.
 
+## Shopping list (buy before the board arrives; you already own the Pico 2, display, boost, amplifier, switches, holder, speaker)
+Must buy:
+- 1 x 40 female header strips, 2.54 mm, **5 of them** (or 6 pre-cut 1 x 20): the board needs three 20-pin sockets, a 3-pin and a 5-pin; cutting a strip costs the hole you cut through, so a strip gives one clean 20.
+- 2-position screw terminal blocks, 5.08 mm pitch, **4** (2 used, 2 spare).
+- M2.5 female-female standoffs, **11 mm: 6**, and **12 mm: 4** as a backup if the stack comes out short.
+- M2.5 screws: **5 mm x 12**, **8 mm x 6**; M2.5 flat washers **20** (the shim stack); M2.5 x 16 and the door screws you already have. An M2.5 assortment box covers all of this if it includes 11 and 12 mm standoffs.
+- 1 k resistor **x5**, 0.1 uF ceramic disc capacitor, 5 mm pitch **x5** (the breadboard keeps its own).
+- 100 uF electrolytic, 10 V rating, 6.3 mm diameter or smaller, 2.5 mm pitch, **x4** (two used).
+- Hookup wire, 26-28 AWG stranded, three colours (red, black, one more), a couple of metres each.
+- Flux (pen or paste), solder wick, and isopropyl alcohol with an old toothbrush for cleaning.
+Strongly recommended insurance (so a mistake does not stop you for a week):
+- A second **Pico 2 with pins**, a second **Pololu U1V10F3 boost** with its 3-pin header, a second **PAM8302** with its header. Then the breadboard stays alive as a reference while the carrier is tested.
+- 10 spare tact switches (Adafruit 1489), a few spare 1 x 5 and 1 x 3 male headers.
+Optional: 2-pin JST-PH pigtails (so the battery holder unplugs), foam tape for the battery door, M2.5 brass heat-set inserts if you want the shell screws to survive many openings.
+Not needed: another display, more cells, more boards.
+
 ## 0. Have on the bench before opening the box
 Everything in `bom.csv`, plus: soldering iron and solder, a multimeter (continuity and DC volts), 2 fresh AA cells in the holder, the display, the Pico 2 with pins soldered on, the boost
 module and amplifier you already own, the eight tact switches, flux if you have it. Both Pico sockets and the display socket are 20-pin female headers: **buy a spare of each** (about $1).
