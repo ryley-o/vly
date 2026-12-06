@@ -33,7 +33,7 @@ All of these overlap tests pass (OpenSCAD intersections): decks vs display, deck
 ## Still assumed (change the number at the top of the file)
 
 - Breadboard width and thickness (55.9 x 8.5 mm, typical for a 165 mm board) and where the Pico sits on it.
-- The glass offset on the board (assumed 1 mm toward the SPI end).
+- The glass offset on the board (1 mm toward the header end, flipped on 6 Dec after the first print showed the other way was wrong).
 
 Print the front half and buttons first as a fit check. The back half needs the breadboard width and thickness confirmed.
 

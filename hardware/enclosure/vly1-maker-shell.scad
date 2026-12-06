@@ -25,7 +25,7 @@ post_end = 48;                       // the front posts end here (z); the back b
 // ---- display: Adafruit 3.5" breakout (2050) in landscape; its 8-bit pin row is on the LEFT end ----
 pcb_w = 97; pcb_h = 67; pcb_t = 2; pcb_cx = 0; pcb_cy = 22;
 hole_dx = 45.75; hole_dy = 30.5;     // the four corner mounting holes, M2.5, 91.5 x 61 mm apart on centre (measured by the owner)
-glass_w = 84.07; glass_h = 54.34; glass_t = 3.3; glass_cx = 1; glass_cy = 22;   // the glass sits about 1 mm toward the SPI (right) end of the board
+glass_w = 84.07; glass_h = 54.34; glass_t = 3.3; glass_cx = -1; glass_cy = 22;  // the glass sits about 1 mm toward the header (left) end of the board (flipped 6 Dec: the owner saw the offset the wrong way round on the print)
 win_w = 76; win_h = 51;              // the window: a little bigger than the active area (73.44 x 48.96)
 stack = 14.3;                        // glass front to the tips of the header pins (verified by the owner)
 post_d = 6.4;  post_top = wall + glass_t + 0.1;      // the board rests on these; the glass is pinched between it and the front wall
