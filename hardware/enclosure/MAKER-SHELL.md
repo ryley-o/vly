@@ -53,3 +53,12 @@ The carrier board (`../pcb/carrier/`) replaces the breadboard. The shell changes
   rear wall, which fits the 29 mm of rear cavity. Its lead comes out of the end, so the cradle needs the real wire position (to be measured).
 - **Height budget on the rear**: Pico on sockets 12.3, amplifier on its socket about 19.5 with the terminal block up, screw terminals about 10, battery holder 18.8.
 - The breadboard pocket goes away. Button wires reach the pads on the carrier's left edge; the A/B pair on the right side runs over the top.
+
+## Button fix, 6 Dec 2026 (decks and caps only; the front shell is unchanged)
+
+The first decks left the tact knob flush with, or below, the deck face, so the cap nubs never touched it. Cause: the model used 0.7 mm for how far the knob stands out of
+the body, but the datasheet (KD TC-0120, the Adafruit 1489 switch) shows the knob at most 0.5 mm above a metal cover that is itself 0.2 mm above the plastic body.
+With a 0.4 mm lip over the cover, the knob was left 0 to 0.1 mm proud of the lip at best. Now: lip 0.2 mm (one layer), cover and knob in the model, nubs 0.9 mm long
+(was 0.8). The deck face stays at z 5.7, so the printed front shell and its posts still fit. Reprint: deck_dpad, deck_ab, deck_ss, cap (x4) and dpad.
+Press each tact in from the rear until its metal top touches the lip before gluing. Assumed knob height 0.4 mm (datasheet: 0.5 max): if a button has a gap at rest,
+put a layer or two of tape on the nub tip; if it clicks without being pressed, trim the nub.

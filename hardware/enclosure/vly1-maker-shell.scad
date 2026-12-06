@@ -42,15 +42,16 @@ pw_lever = 2.5; pw_lever_l = 4.6; pw_lever_t = 2.1; pw_travel = 2.5;
 screw_d = 2.6;
 
 // ---- buttons ----
-// Button stack (z from the front face): wall 0..3 | flange 3..4.6 | nub 4.6..5.4 touches the tact pad | deck front face 5.7.
+// Button stack (z from the front face): wall 0..3 | flange 3..4.6 | nub 4.6..5.5 touches the tact knob | deck front face 5.7.
 // The cap rests forward against the wall (tact spring pushes it), pokes out cap_out, and has room to travel back until the tact itself
-// bottoms out (the flange never reaches the deck: 0.8 nub + 0.3 more = 1.1 mm of room for a 0.25 mm tact stroke).
-cap_d = 10.0; hole_d = 11.0; flange_d = 13.0; flange_t = 1.6; cap_out = 2.0; nub_h = 0.8; nub_d = 1.6; chamf = 0.4;
+// bottoms out (the flange never reaches the deck: 1.1 mm of room for a 0.25 mm tact stroke).
+cap_d = 10.0; hole_d = 11.0; flange_d = 13.0; flange_t = 1.6; cap_out = 2.0; nub_h = 0.9; nub_d = 1.6; chamf = 0.4;
 tact_l = 6.0; tact_w = 3.5; tact_h = 3.6;            // tact switch body (verified): legs come out of the back
-lip_t = 0.4; pad_over = 0.7;                         // lip in front of the tact body; the tact pad sticks out 0.7 mm in front of the body
-pad_top = wall + flange_t + nub_h;                   // where the pad tip rests against the cap nub (z = 5.4)
-deck_z = pad_top + pad_over - lip_t;                 // deck front face (z = 5.7)
-deck_t = lip_t + tact_h + 0.4;                       // deck thickness
+cover_t = 0.2; tact_k = 0.4;                         // datasheet (KD TC-0120): metal cover 0.2 above the plastic body (3.6 -> 3.8), knob at most 0.5 above the cover (4.3 total); 0.4 assumed
+lip_t = 0.2;                                         // one thin layer in front of the cover (it is only a stop, the knob comes through a slot)
+pad_top = wall + flange_t + nub_h;                   // where the knob tip rests against the cap nub (z = 5.5)
+deck_z = pad_top + tact_k - lip_t;                   // deck front face (z = 5.7: unchanged, so the printed front shell still fits)
+deck_t = lip_t + tact_h + cover_t + 0.3;             // deck thickness
 ar = 10.0;                                           // d-pad arm length
 dp = [-67, 14];                                      // d-pad centre
 buttons_dpad = [[dp[0], dp[1] + ar], [dp[0], dp[1] - ar], [dp[0] - ar, dp[1]], [dp[0] + ar, dp[1]]];   // UP DOWN LEFT RIGHT
