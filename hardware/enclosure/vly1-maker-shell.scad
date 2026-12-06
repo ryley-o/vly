@@ -52,6 +52,7 @@ lip_t = 0.2;                                         // one thin layer in front 
 pad_top = wall + flange_t + nub_h;                   // where the knob tip rests against the cap nub (z = 5.5)
 deck_z = pad_top + tact_k - lip_t;                   // deck front face (z = 5.7: unchanged, so the printed front shell still fits)
 deck_t = lip_t + tact_h + cover_t + 0.3;             // deck thickness
+leg_relief_l = 9.6; leg_relief_d = 1.6;              // rear relief for the flared legs: 9.6 long, 1.6 deep
 ar = 10.0;                                           // d-pad arm length
 dp = [-67, 14];                                      // d-pad centre
 buttons_dpad = [[dp[0], dp[1] + ar], [dp[0], dp[1] - ar], [dp[0] - ar, dp[1]], [dp[0] + ar, dp[1]]];   // UP DOWN LEFT RIGHT
@@ -186,7 +187,9 @@ module deck(pts, ears) {   // print with the front face (the thin lip layer) dow
     }
     for (p = pts) translate([p[0], p[1], 0]) {
       translate([-3.4 / 2, -2.0 / 2, -0.1]) cube([3.4, 2.0, lip_t + 0.2]);                          // the tact's pad comes through here
-      translate([-(tact_l + 0.2) / 2, -(tact_w + 0.2) / 2, lip_t]) cube([tact_l + 0.2, tact_w + 0.2, deck_t]);     // the tact body, from the rear
+      translate([-(tact_l + 0.3) / 2, -(tact_w + 0.3) / 2, lip_t]) cube([tact_l + 0.3, tact_w + 0.3, deck_t]);     // the tact body, from the rear
+      // the legs run down the OUTSIDE of the body's short ends (6.8 +-0.5 apart, body 6.0) and then flare to 8.0: relief at the rear so the body can seat
+      translate([-leg_relief_l / 2, -(tact_w + 0.3) / 2, deck_t - leg_relief_d]) cube([leg_relief_l, tact_w + 0.3, leg_relief_d + 0.1]);
     }
     for (e = ears) translate([e[0], e[1], -0.1]) cylinder(d = screw_d + 0.5, h = deck_t + 0.2);     // screw holes
   }

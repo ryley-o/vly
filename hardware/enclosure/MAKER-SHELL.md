@@ -62,3 +62,6 @@ With a 0.4 mm lip over the cover, the knob was left 0 to 0.1 mm proud of the lip
 (was 0.8). The deck face stays at z 5.7, so the printed front shell and its posts still fit. Reprint: deck_dpad, deck_ab, deck_ss, cap (x4) and dpad.
 Press each tact in from the rear until its metal top touches the lip before gluing. Assumed knob height 0.4 mm (datasheet: 0.5 max): if a button has a gap at rest,
 put a layer or two of tape on the nub tip; if it clicks without being pressed, trim the nub.
+
+Second finding the same day: the tact legs run down the outside of the body's short ends (6.8 +-0.5 apart; the body is 6.0) and flare to 8.0 at the tips, so
+a 6.2 mm pocket stopped the body before it was seated. The decks now have a 9.6 x 3.8 x 1.6 mm relief at the rear for the legs, and the pocket is 6.3 x 3.8 mm.
