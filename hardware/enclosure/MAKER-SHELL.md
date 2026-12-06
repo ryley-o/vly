@@ -37,22 +37,32 @@ All of these overlap tests pass (OpenSCAD intersections): decks vs display, deck
 
 Print the front half and buttons first as a fit check. The back half needs the breadboard width and thickness confirmed.
 
-## Shell v2: what the carrier board needs (not drawn yet)
+## Shell v2 for the carrier board: drawn 6 Dec 2026 (not printed yet)
 
-The carrier board (`../pcb/carrier/`) replaces the breadboard. The shell changes to match, after the board is approved:
+`vly1-carrier-shell.scad` (parts `front`, `back`, `door`; STLs `build/carrier-front.stl`, `carrier-back.stl`, `carrier-door.stl`). The caps, d-pad rocker, decks and
+power slider are unchanged: keep the prints you have. The carrier board has not arrived, so every number below that comes from the board is a drawing value. Print it only after the board is here
+and you have held the board against the printed front half.
 
-- **Board**: 96.6 x 100 mm, x -48.3 to 48.3 and y -45 to 55 in the shell's front-view frame (display centre at y 22). Its rear face
-  is the split plane: wall 3 + glass-to-PCB-back 6.4 + 11 mm standoffs + 1.6 board = 22.0 = the front half's depth.
-- **Posts**: the four display posts stay (91.44 x 60.96 mm, M2.5); add two more M2.5 holes at (+-44.5, -41) for the
-  lower corners, to hold the board against USB-plug force.
-- **USB**: the Pico's connector faces the bottom wall at x 0, 0.2 mm inside the board edge. The bottom wall's inner face must come to
-  about y -46.5 and carry a slot about 9 wide x 4 tall for the micro-USB, centre about 12.3 mm behind the board's rear face
-  (sockets 8.5 + Pico 1.0 + half the connector 1.4... check against the real cable plug, which is bigger than the socket).
-  So the shell loses about 14.5 mm of height (128 -> about 113), and START / SELECT (y -38) move up about 2 mm.
-- **Battery holder**: rides above the Pico, in the box x -34 to 34, y 11.5 to 46 behind the display; it is 18.8 thick plus the
-  rear wall, which fits the 29 mm of rear cavity. Its lead comes out of the end, so the cradle needs the real wire position (to be measured).
-- **Height budget on the rear**: Pico on sockets 12.3, amplifier on its socket about 19.5 with the terminal block up, screw terminals about 10, battery holder 18.8.
-- The breadboard pocket goes away. Button wires reach the pads on the carrier's left edge; the A/B pair on the right side runs over the top.
+| | v1 (breadboard) | v2 (carrier) |
+|---|---|---|
+| Body | 176 x 128 x 54 | **176 x 113.5 x 50** (front 22, back 28); centre moved to y 7.25 so the buttons keep their places |
+| Display | four posts, screws from the back | four posts with a **counterbore** for the screw heads; the screws now come in from the front through the display into the 11 mm standoffs |
+| Board | breadboard on the floor | the carrier hangs from the display's four standoffs; **two more posts at (+-44.5, -41)** take M2.5 screws from the rear, with washers as shims |
+| USB | hole in the left end | **slot in the bottom edge at x 0** (14 x 11, centre 12.3 mm behind the board's rear face) |
+| Battery | cradle drops in from the front side | **pull-out cassette** (below) |
+
+**Battery: take it out through the rear.** The holder is 68.2 x 34.4 x 19.05 (your 3/4 in). It lives in a cradle behind the opening in the rear wall (the opening is the holder's own size). Four small
+lips at the front hold it in; the door (two screws, above and below the holder) closes the opening. To change the cells: take the door off, pinch the holder by its long edges at the finger notches, lift it out
+on its leads, slide its own cover off (about 1 cm, then lift), change the cells, close it, push it back in, refit the door. The leads need about 12 cm of slack inside; the cradle's wire end (left) has a wide notch so the
+leads leave wherever the hole is. The holder's own switch stays ON; the console's slide switch (top edge) is the power switch. Foam tape on the door's inner face takes up the 0.4 mm of play.
+If the holder's lead still has its JST-PH plug, a JST-PH pigtail between it and the carrier's CELLS terminal makes the swap tool-free.
+
+**Open numbers (all checked by the collision script, none by a real board):**
+- Carrier rear face at z 22.0 assumes the display board's back is 9.4 from the wall (glass-to-back 6.4 measured). If the corners sit 1 mm lower the carrier is at 21.0 and the Pico's USB centre moves 1 mm: the slot is tall enough for either.
+- The lower posts stop 2 mm short of the board's front face; stack washers (M2.5, 0.5 mm) to fill the gap. Do not pull the board down with the screws.
+- Amplifier 19.5 high with the terminal block up, boost 14, screw terminals 10: all fit under the 25 mm cavity with the battery at 19.05.
+- The A/B buttons are on the right and the carrier's pads are on the left: their two wires run over the top of the board (about 15 cm). Power-switch wires run from the top edge to the bottom-left terminal (about 15 cm).
+- The Pico, amplifier and terminal blocks are boxes in the drawing; look at the real parts when the board is built.
 
 ## Button fix, 6 Dec 2026 (decks and caps only; the front shell is unchanged)
 
