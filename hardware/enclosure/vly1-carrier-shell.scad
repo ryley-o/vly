@@ -46,6 +46,8 @@ pw_x = -30;                                          // power slider on the top 
 pw_l = 11.6;  pw_w = 6.0;  pw_t = 4.1;               // SS-12E17: body along the slide, depth toward the lever, width (verified)
 pw_lever = 2.5; pw_lever_l = 4.6; pw_lever_t = 2.1; pw_travel = 2.5;
 screw_d = 2.6;
+pilot_d = 2.35; pilot_lead = 0.5;                       // pilot holes for M2.5 screws (was 2.2: hard to start on the first print) with a 45-degree lead-in cone
+module pilot_cone(top) { translate([0, 0, top - pilot_lead]) cylinder(d1 = pilot_d, d2 = pilot_d + 2 * pilot_lead, h = pilot_lead + 0.01); }   // call at the hole's xy, with the z of the face it opens on
 
 // ---- buttons ----
 // Button stack (z from the front face): wall 0..3 | flange 3..4.6 | nub 4.6..5.5 touches the tact knob | deck front face 5.7.
@@ -94,9 +96,9 @@ module front() {
     for (b = round_buttons) { translate([b[0], b[1], -0.1]) cylinder(d = hole_d, h = wall + 0.2); translate([b[0], b[1], -0.01]) cylinder(d1 = hole_d + 2 * chamf, d2 = hole_d, h = chamf); }   // hole with a lead-in chamfer (printing squashes the first layer inward)
     translate([dp[0], dp[1], -0.1]) linear_extrude(wall + 0.2) cross2d(dp_L + 0.5, dp_aw + 1.0);          // the d-pad hole is a plus                                                           // button holes
     for (sx = [-1, 1], sy = [-1, 1]) translate([pcb_cx + sx * hole_dx, pcb_cy + sy * hole_dy, wall + post_cb_floor]) cylinder(d = post_cb_d, h = post_top - wall);   // counterbore: room for the display screw heads
-    for (q = car_posts) translate([q[0], q[1], car_post_top - 12]) cylinder(d = 2.2, h = 12.1);                                                          // pilot holes for the carrier screws (M2.5, from the rear)
-    for (p = join_pts) translate([p[0], p[1], post_end - 12]) cylinder(d = 2.2, h = 12.1);                                                               // pilot holes for the long screws
-    for (e = all_ears) translate([e[0], e[1], wall - 2.2]) cylinder(d = 2.2, h = deck_z - wall + 2.3);                                                  // pilot holes for the deck screws
+    for (q = car_posts) translate([q[0], q[1], car_post_top - 12]) { cylinder(d = pilot_d, h = 12.1); pilot_cone(12); }                                                          // pilot holes for the carrier screws (M2.5, from the rear)
+    for (p = join_pts) translate([p[0], p[1], post_end - 12]) { cylinder(d = pilot_d, h = 12.1); pilot_cone(12); }                                                               // pilot holes for the long screws
+    for (e = all_ears) translate([e[0], e[1], wall - 2.2]) { cylinder(d = pilot_d, h = deck_z - wall + 2.3); pilot_cone(deck_z - wall + 2.2); }                                                  // pilot holes for the deck screws
     // a small step for the label
   }
 }
@@ -117,7 +119,7 @@ module back() {
     for (p = join_pts) { translate([p[0], p[1], -0.1]) cylinder(d = screw_d + 0.4, h = wall + 8); translate([p[0], p[1], -0.1]) cylinder(d1 = 5.4, d2 = screw_d + 0.4, h = 2.4); }
     for (i = [-3 : 3]) translate([spk_x + i * 4.6 - 0.8, spk_y - 9, -0.1]) cube([1.6, 18, wall + 0.2]);                                              // speaker grille
     translate([bat_cx, bat_cy, -0.1]) translate([-open_l / 2, -open_w / 2, 0]) cube([open_l, open_w, wall + 0.2]);                                    // battery opening
-    door_bosses() translate([0, 0, wall]) cylinder(d = screw_d - 0.4, h = 9);                                                                         // door screw pilots
+    door_bosses() translate([0, 0, wall]) { cylinder(d = pilot_d, h = 9); pilot_cone(9); }                                                                         // door screw pilots
     translate([pw_x, top_y - wall - 0.5, wall + pw_t / 2 + 2]) cube([pw_travel + pw_lever_l + 2.8 + 0.6, wall * 3, pw_t + 1], center = true);   // slider slot in the top edge
     // the USB slot in the bottom edge, for the Pico's micro-USB plug (bigger than the socket: the plug's moulded body goes in too)
     translate([usb_x - usb_w / 2, bot_y - 0.1, T - usb_zc - usb_h / 2]) cube([usb_w, wall + 0.3, usb_h]);

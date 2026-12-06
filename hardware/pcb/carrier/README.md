@@ -5,8 +5,8 @@ straight into it, the Pico sits in sockets, and the boost and amplifier modules,
 switch and the eight buttons connect to it. Same circuit as the build guide's wiring tables (A, B, C, D);
 nothing new is invented, it is just soldered.
 
-**Status: design finished, not ordered, not built.** A first board can have a mistake, so keep the
-breadboard route going until this one is proven (see "Before you order").
+**Status: ordered 6 Dec 2026 (gerbers `out/vly1-carrier-1b-gerbers.zip`), not yet received or built.** A first board can have a mistake, so keep the
+breadboard route going until this one is proven. When it arrives, follow `BRINGUP.md`.
 
 ![front](out/layout-front.png)
 ![rear](out/layout-rear.png)

@@ -10,3 +10,7 @@ C2 C3,2,"100 uF electrolytic, up to 6.3 mm diameter, 2.5 mm pitch (+ at pad 1, t
 J8 J9 J10 J11,4,"pin header 1x5, 1x3, 1x3, 1x3 (male, 2.54 mm)","optional: button wires and test points can be soldered straight into the holes"
 H1-H4,4,"M2.5 standoff 11 mm, female-female","display posts (holes on the board, not parts)"
 -,8,"M2.5 x 5 mm screw","4 into the standoffs from the rear of the carrier, 4 through the display"
+-,2,"M2.5 x 8 mm screw + 2-4 M2.5 flat washers each","lower corner posts of the shell (shell v2): washers shim the 2 mm gap, never pull the board down"
+-,1,"Pico 2 with 2 x 20 male header pins soldered on","it plugs into the two rear sockets (pins down); check it is the version with the plain micro-USB socket"
+-,1,"hookup wire, 26-28 AWG stranded, about 2 m, 3 colours","8 button wires + ground chains (soldered, not jumper wires), cells, slide switch"
+-,8,"tact switches (Adafruit 1489) already on hand","wired to the pads J8-J10"
