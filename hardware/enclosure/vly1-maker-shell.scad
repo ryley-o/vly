@@ -44,15 +44,15 @@ pilot_d = 2.35; pilot_lead = 0.5;                       // pilot holes for M2.5 
 module pilot_cone(top) { translate([0, 0, top - pilot_lead]) cylinder(d1 = pilot_d, d2 = pilot_d + 2 * pilot_lead, h = pilot_lead + 0.01); }   // call at the hole's xy, with the z of the face it opens on
 
 // ---- buttons ----
-// Button stack (z from the front face): wall 0..3 | flange 3..4.6 | nub 4.6..5.5 touches the tact knob | deck front face 5.7.
+// Button stack (z from the front face): wall 0..3 | flange 3..4.6 | nub 4.6..5.7 | deck front face 5.7 (lip 5.7..6.3) | the tact knob tip at about 5.75 (a hair behind the deck face).
 // The cap rests forward against the wall (tact spring pushes it), pokes out cap_out, and has room to travel back until the tact itself
 // bottoms out (the flange never reaches the deck: 1.1 mm of room for a 0.25 mm tact stroke).
-cap_d = 10.0; hole_d = 11.0; flange_d = 13.0; flange_t = 1.6; cap_out = 2.0; nub_h = 0.9; nub_d = 1.6; chamf = 0.4;
+cap_d = 10.0; hole_d = 11.0; flange_d = 13.0; flange_t = 1.6; cap_out = 2.0; nub_h = 1.1; nub_d = 1.6; chamf = 0.4;
 tact_l = 6.0; tact_w = 3.5; tact_h = 3.6;            // tact switch body (verified): legs come out of the back
-cover_t = 0.2; tact_k = 0.4;                         // datasheet (KD TC-0120): metal cover 0.2 above the plastic body (3.6 -> 3.8), knob at most 0.5 above the cover (4.3 total); 0.4 assumed
-lip_t = 0.2;                                         // one thin layer in front of the cover (it is only a stop, the knob comes through a slot)
-pad_top = wall + flange_t + nub_h;                   // where the knob tip rests against the cap nub (z = 5.5)
-deck_z = pad_top + tact_k - lip_t;                   // deck front face (z = 5.7: unchanged, so the printed front shell still fits)
+cover_t = 0.2; tact_k = 0.55;                        // datasheet (KD TC-0120): metal cover 0.2 above the plastic body (3.6 -> 3.8), knob at most 0.5 above the cover (4.3 total); 0.4 assumed
+lip_t = 0.6;                                         // three layers in front of the cover (was 0.2: too weak, and it left the knob 0.2 proud of the deck face); the knob comes through a slot
+pad_top = wall + flange_t + nub_h;                   // where the cap nub's tip rests (z = 5.7: level with the deck face; the knob tip sits at deck_z + lip_t - tact_k = 5.75)
+deck_z = 5.7;                                        // deck front face (unchanged, so the printed front shell still fits)
 deck_t = lip_t + tact_h + cover_t + 0.3;             // deck thickness
 leg_relief_l = 9.6; leg_relief_d = 1.6;              // rear relief for the flared legs: 9.6 long, 1.6 deep
 ar = 10.0;                                           // d-pad arm length

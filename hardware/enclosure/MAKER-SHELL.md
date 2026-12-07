@@ -75,3 +75,11 @@ put a layer or two of tape on the nub tip; if it clicks without being pressed, t
 
 Second finding the same day: the tact legs run down the outside of the body's short ends (6.8 +-0.5 apart; the body is 6.0) and flare to 8.0 at the tips, so
 a 6.2 mm pocket stopped the body before it was seated. The decks now have a 9.6 x 3.8 x 1.6 mm relief at the rear for the legs, and the pocket is 6.3 x 3.8 mm.
+
+## Button fix 2, 7 Dec 2026 (decks and caps; the front shell is unchanged)
+
+Owner's feedback on the 6 Dec decks: the leg relief is right, but the 0.2 mm lip (one layer) was too thin to be strong, the knob stood about 0.2 mm proud of the deck face, and the cap nubs
+pressed the knobs a little at rest. Now: **lip 0.6 mm** (three layers), the deck face stays at z 5.7, the cap nub is **1.1 mm** long (tip at z 5.7, level with the deck face; was 0.9), and the
+knob height is taken as 0.55 mm (a measured, effective value: the datasheet says at most 0.5 above the cover, and the first decks behaved as if it were a little more). The knob tip then sits at
+z 5.75, a hair behind the deck face, and the nub touches it or stops 0.05 to 0.1 short. Reprint: **deck_dpad, deck_ab, deck_ss, cap (x4) and dpad** (the caps changed too: longer nub).
+If a button still rests pressed, trim 0.1 mm off its nub or sand the nub tip; if it needs a long push before it clicks, put a layer of tape on the nub tip.
