@@ -218,7 +218,9 @@ U3 = place("U3", load("Package_DFN_QFN", "DFN-10-1EP_3x3mm_P0.5mm_EP1.65x2.38mm"
                  "8": "VINA", "9": "GND", "10": "V33", "11": "GND"})
 for dy in (-0.7, 0.0, 0.7):
     via(PX, PY + dy, "GND", 0.5, 0.25)
-L2 = place("L2", fps.ind_L2(), PX - 6.2, PY, rot=90, nets={"1": "L_B", "2": "L_A"}, value="2.2uH",
+# Pad 1 (the +y pad after the 90 deg turn) takes L_A: it faces U3 pin 4 (L_A), and pad 2 faces pin 2 (L_B), so the two
+# inductor nets run straight across to U3 without crossing. The inductor is not polarised.
+L2 = place("L2", fps.ind_L2(), PX - 6.2, PY, rot=90, nets={"1": "L_A", "2": "L_B"}, value="2.2uH",
            lcsc="C167825")
 Cp("10u", PX - 3.4, PY - 3.6, "VSYS", "GND", rot=0, size="0603", ref="C20")
 Cp("10u", PX - 3.4, PY + 3.6, "V33", "GND", rot=0, size="0603", ref="C21")
