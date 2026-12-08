@@ -320,16 +320,14 @@ U7 = place("U7", load("Package_TO_SOT_SMD", "SOT-23-6"), CART_X + 6.0, -6.5, rot
 Cp("100n", CART_X, -6.5, "V33", "GND", rot=0, side="B", ref="C50")
 
 # ================================================================== test points and debug pads (rear)
-tp("V33", 33.0, -27.0, "V33")
-tp("GND", 36.0, -27.0, "GND")
-tp("VSYS", 39.0, -27.0, "VSYS")
-tp("VBUS", 42.0, -27.0, "VBUS")
-tp("BAT", 45.0, -27.0, "BATP")
-tp("LED+", 48.0, -27.0, "LEDA")
+# labels are 1.0 mm text (the factory minimum) and wider than the 3 mm pad pitch, so every other one sits above the pad
+for i, (nm_, x_, net_) in enumerate([("V33", 33.0, "V33"), ("GND", 36.0, "GND"), ("VSYS", 39.0, "VSYS"),
+                                     ("VBUS", 42.0, "VBUS"), ("BAT", 45.0, "BATP"), ("LED+", 48.0, "LEDA")]):
+    tp(nm_, x_, -27.0, net_, ly=-1.6 if i % 2 == 0 else 1.6)
 if os.environ.get("SPARE_TP", "1") == "1":     # SPARE_TP=0 leaves the three spare GPIOs unconnected (a lot less copper in the busiest corridor)
-    tp("GP1", 52.0, -27.0, "GP1")
-    tp("GP25", 55.0, -27.0, "GP25")
-    tp("GP29", 58.0, -27.0, "GP29")
+    tp("GP1", 52.0, -27.0, "GP1", ly=-1.6)
+    tp("GP25", 55.0, -27.0, "GP25", ly=1.6)
+    tp("GP29", 58.0, -27.0, "GP29", ly=-1.6)
 SWD = place("J12", fps.swd_pads(), -19.0, -28.0, rot=0, side="F", value="SWD pads", assemble=False,
             note="not fitted (debug)", nets={"1": "SWCLK", "2": "SWD", "3": "GND"})
 
@@ -441,6 +439,36 @@ def fanout_planes(nets=("GND", "V33")):
             if t.GetNetname() in nets:
                 conn.append((ToMM(t.GetPosition().x), ToMM(t.GetPosition().y), t.GetNetname(), None))
 
+    rect_of = {r[4]: r for r in ob}
+    connected = set()                         # keys of pads that already have a connection to their plane
+
+    # Escape lanes: a fine-pitch pad that carries a wide power net (0.3 mm track) needs a straight lane out of the pad.
+    # Plane vias of the neighbouring pads must not wall it in (0.5 mm pitch: a 0.5 mm via next to a 0.3 mm track and two
+    # 0.1 mm clearances leaves no margin at all).
+    WIDE = {"VSYS": 0.3, "BATP": 0.3, "VBUS": 0.3, "L_A": 0.3, "L_B": 0.3, "SW_BL": 0.3, "LEDA": 0.3, "SPK_P": 0.3,
+            "SPK_N": 0.3, "V11": 0.2, "VREG_LX": 0.2}
+    LANE_LEN = 1.2
+    lanes = []                                # (x0, y0, x1, y1, half width, pad key, net)
+    for f in board.GetFootprints():
+        if f.GetReference()[0] not in "UJ":
+            continue
+        fc = f.GetPosition()
+        for p in f.Pads():
+            nm = p.GetNetname()
+            if nm not in WIDE:
+                continue
+            bb = p.GetBoundingBox()
+            w, h = ToMM(bb.GetWidth()), ToMM(bb.GetHeight())
+            if min(w, h) > 0.6 or max(w, h) < 1.3 * min(w, h):
+                continue
+            cx, cy = ToMM(p.GetPosition().x), ToMM(p.GetPosition().y)
+            if w > h:
+                d, L = (1 if cx >= ToMM(fc.x) else -1, 0), w / 2 + LANE_LEN
+            else:
+                d, L = (0, 1 if cy >= ToMM(fc.y) else -1), h / 2 + LANE_LEN
+            lanes.append((cx, cy, cx + d[0] * L, cy + d[1] * L, WIDE[nm] / 2, key(f, p), nm))
+    use_lanes = [True]
+
     def rdist(x, y, r):
         return math.hypot(max(r[0] - x, 0.0, x - r[2]), max(r[1] - y, 0.0, y - r[3]))
 
@@ -467,6 +495,10 @@ def fanout_planes(nets=("GND", "V33")):
         for (a0, b0, a1, b1, snm, sl) in stubs:        # a via goes through every layer: keep clear of other nets' stubs
             if snm != nm and pt_seg(x, y, a0, b0, a1, b1) < (0.42 if small else 0.45):
                 return False
+        if use_lanes[0]:
+            for (a0, b0, a1, b1, half, lk, lnm) in lanes:
+                if lk != own and lnm != nm and pt_seg(x, y, a0, b0, a1, b1) < half + (0.225 if small else 0.25) + 0.13:
+                    return False
         return True
 
     def pt_seg(px, py, a0, b0, a1, b1):
@@ -487,6 +519,10 @@ def fanout_planes(nets=("GND", "V33")):
         return best
 
     def stub_ok(x0, y0, x1, y1, own, own_r, nm, layer, end_via=True):
+        if use_lanes[0]:
+            for (a0, b0, a1, b1, half, lk, lnm) in lanes:
+                if lk != own and lnm != nm and seg_dist((x0, y0), (x1, y1), (a0, b0), (a1, b1)) < half + 0.075 + 0.13:
+                    return False
         for (a0, b0, a1, b1, snm, sl) in stubs:
             if sl == layer and snm != nm and seg_dist((x0, y0), (x1, y1), (a0, b0), (a1, b1)) < 0.30:
                 return False
@@ -545,6 +581,7 @@ def fanout_planes(nets=("GND", "V33")):
         cx, cy = ToMM(p.GetPosition().x), ToMM(p.GetPosition().y)
         if any(r[0] <= vx <= r[2] and r[1] <= vy <= r[3] for (vx, vy) in vias):
             conn.append((cx, cy, p.GetNetname(), layer))
+            connected.add(key(f, p))
             continue                           # a pad that already has a via inside it (thermal pads)
         todo.append((f, p, r, layer, cx, cy))
     todo.sort(key=lambda t: (0 if t[0].GetReference()[0] in "UJY" else 1, t[0].GetReference()))   # ICs and connectors have the fewest options: first
@@ -552,36 +589,62 @@ def fanout_planes(nets=("GND", "V33")):
         nm = p.GetNetname()
         hw, hh = (r[2] - r[0]) / 2, (r[3] - r[1]) / 2
         done = False
-        for e in (0.46, 0.60, 0.78, 1.0, 1.3, 1.7, 2.2, 2.8, 3.5):
-            for (dx, dy) in dirs:
-                ext = hw * abs(dx) + hh * abs(dy)
-                vx, vy = cx + dx * (ext + e), cy + dy * (ext + e)
-                if via_ok(vx, vy, key(f, p), nm) and stub_ok(cx, cy, vx, vy, key(f, p), r, nm, layer):
-                    add_stub(cx, cy, vx, vy, nm, layer)
-                    add_via(vx, vy, nm)
+        if f.GetReference()[0] == "U":
+            # an IC pin right next to a same-net pad that is already tied to the plane (the exposed pad of a DFN, say)
+            # is bridged to it by a short stub instead of taking a via of its own
+            best = None
+            for r2 in ob:
+                if r2[4] in connected and r2[5] == nm and r2[4] != key(f, p) and r2[6][0 if layer == pcbnew.F_Cu else 1]:
+                    gap = math.hypot(max(r2[0] - r[2], 0.0, r[0] - r2[2]), max(r2[1] - r[3], 0.0, r[1] - r2[3]))
+                    if gap <= 0.45 and (best is None or gap < best[0]):
+                        best = (gap, r2)
+            if best is not None:
+                r2 = best[1]
+                tx = min(max(cx, r2[0] + 0.1), r2[2] - 0.1)
+                ty = min(max(cy, r2[1] + 0.1), r2[3] - 0.1)
+                if stub_ok(cx, cy, tx, ty, key(f, p), r, nm, layer):
+                    add_stub(cx, cy, tx, ty, nm, layer)
                     conn.append((cx, cy, nm, layer))
-                    placed += 1
-                    done = True
-                    break
-            if done:
-                break
-        if not done:
-            # tight spot: the smallest via the rules allow (0.45 / 0.2), closer to the pad
-            for e in (0.40, 0.50, 0.62, 0.78, 1.0, 1.3, 1.7, 2.2, 2.8, 3.5):
+                    connected.add(key(f, p))
+                    joined += 1
+                    continue
+        for lanes_on in (True, False):         # keep the escape lanes of wide power pads free if there is any way to
+            use_lanes[0] = lanes_on
+            for e in (0.46, 0.60, 0.78, 1.0, 1.3, 1.7, 2.2, 2.8, 3.5):
                 for (dx, dy) in dirs:
                     ext = hw * abs(dx) + hh * abs(dy)
                     vx, vy = cx + dx * (ext + e), cy + dy * (ext + e)
-                    if via_ok(vx, vy, key(f, p), nm, True) and stub_ok(cx, cy, vx, vy, key(f, p), r, nm, layer):
+                    if via_ok(vx, vy, key(f, p), nm) and stub_ok(cx, cy, vx, vy, key(f, p), r, nm, layer):
                         add_stub(cx, cy, vx, vy, nm, layer)
-                        add_via(vx, vy, nm, True)
+                        add_via(vx, vy, nm)
                         conn.append((cx, cy, nm, layer))
                         placed += 1
-                        small_n += 1
                         done = True
                         break
                 if done:
                     break
-        if not done:
+            if not done:
+                # tight spot: the smallest via the rules allow (0.45 / 0.2), closer to the pad
+                for e in (0.40, 0.50, 0.62, 0.78, 1.0, 1.3, 1.7, 2.2, 2.8, 3.5):
+                    for (dx, dy) in dirs:
+                        ext = hw * abs(dx) + hh * abs(dy)
+                        vx, vy = cx + dx * (ext + e), cy + dy * (ext + e)
+                        if via_ok(vx, vy, key(f, p), nm, True) and stub_ok(cx, cy, vx, vy, key(f, p), r, nm, layer):
+                            add_stub(cx, cy, vx, vy, nm, layer)
+                            add_via(vx, vy, nm, True)
+                            conn.append((cx, cy, nm, layer))
+                            placed += 1
+                            small_n += 1
+                            done = True
+                            break
+                    if done:
+                        break
+            if done:
+                break
+        use_lanes[0] = True
+        if done:
+            connected.add(key(f, p))
+        else:
             fl.append((f, p, r, layer, cx, cy))
 
     # second pass: join a pad with no room of its own to the nearest already-connected same-net pad or via
