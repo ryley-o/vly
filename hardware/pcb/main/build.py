@@ -61,8 +61,33 @@ assert s.count("(type power)") == 2
 m = re.search(r'\(class kicad_default "" (.*?)\n      \(circuit', s, re.S)
 names = [n for n in m.group(1).split() if n not in POWER]
 s = s.replace(m.group(0), m.group(0).replace(m.group(1), " ".join(names)))
+# Net classes come from the project file next to the board (unrouted.kicad_pcb has one). A board loaded without it (FR_RESUME) would
+# export KiCad's defaults (0.2 mm track and clearance, 0.6 / 0.3 via), so write the intended numbers into the DSN either way:
+# 0.15 mm track, 0.1 mm clearance, 0.5 / 0.25 via (JLCPCB's 4-layer limits are 0.09 / 0.09). SIG_W and SIG_CLR (um) are knobs.
+SIG_W = os.environ.get("SIG_W", "150")
+SIG_CLR = os.environ.get("SIG_CLR", "100.1")
+dflt = re.search(r'\(class kicad_default "" .*?\n    \)\n', s, re.S)
+assert dflt, "default class not found"
+blk = dflt.group(0)
+blk2 = blk.replace("Via[0-3]_600:300_um", "Via[0-3]_500:250_um")
+blk2 = re.sub(r"\(width \d+\)", "(width %s)" % SIG_W, blk2)
+blk2 = re.sub(r"\(clearance [\d.]+\)", "(clearance %s)" % SIG_CLR, blk2)
+s = s.replace(blk, blk2)
+s = re.sub(r"(\n    \(rule\n      \(width )\d+(\)\n      \(clearance )[\d.]+(\)\n      \(clearance )[\d.]+( \(type default_smd\)\))",
+           lambda m_: m_.group(1) + SIG_W + m_.group(2) + SIG_CLR + m_.group(3) + SIG_CLR + m_.group(4), s)
+# Net classes. The default class (0.15 track, 0.1 clearance) takes every signal. Power nets are wider; the two core-supply nets
+# (V11 and VREG_LX carry the RP2350's own regulator current, a few hundred mA at most) can be narrower.
+# Knobs for routing experiments: PWR_W, PWR_CLR (um), MID_NETS (comma list), MID_W (um).
+PWR_W = os.environ.get("PWR_W", "300")
+PWR_CLR = os.environ.get("PWR_CLR", "150.1")
+MID = [n for n in os.environ.get("MID_NETS", "").split(",") if n]
+MID_W = os.environ.get("MID_W", "200")
+POWER_ONLY = [n for n in POWER if n not in MID]
 power = ('    (class Power "" %s\n      (circuit\n        (use_via Via[0-3]_500:250_um)\n      )\n'
-         '      (rule\n        (width 300)\n        (clearance 150.1)\n      )\n    )\n') % " ".join(POWER)
+         '      (rule\n        (width %s)\n        (clearance %s)\n      )\n    )\n') % (" ".join(POWER_ONLY), PWR_W, PWR_CLR)
+if MID:
+    power += ('    (class Mid "" %s\n      (circuit\n        (use_via Via[0-3]_500:250_um)\n      )\n'
+              '      (rule\n        (width %s)\n        (clearance %s)\n      )\n    )\n') % (" ".join(MID), MID_W, PWR_CLR)
 i = s.index("  (wiring")
 j = s.rindex("  )\n", 0, i)
 s = s[:j] + power + s[j:]
