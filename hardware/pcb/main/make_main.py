@@ -12,6 +12,7 @@ test pads are on the REAR face.
 
 Usage: make_main.py out.kicad_pcb
 """
+import os
 import sys
 import math
 import json
@@ -323,9 +324,10 @@ tp("VSYS", 39.0, -27.0, "VSYS")
 tp("VBUS", 42.0, -27.0, "VBUS")
 tp("BAT", 45.0, -27.0, "BATP")
 tp("LED+", 48.0, -27.0, "LEDA")
-tp("GP1", 52.0, -27.0, "GP1")
-tp("GP25", 55.0, -27.0, "GP25")
-tp("GP29", 58.0, -27.0, "GP29")
+if os.environ.get("SPARE_TP", "1") == "1":     # SPARE_TP=0 leaves the three spare GPIOs unconnected (a lot less copper in the busiest corridor)
+    tp("GP1", 52.0, -27.0, "GP1")
+    tp("GP25", 55.0, -27.0, "GP25")
+    tp("GP29", 58.0, -27.0, "GP29")
 SWD = place("J12", fps.swd_pads(), -19.0, -28.0, rot=0, side="F", value="SWD pads", assemble=False,
             note="not fitted (debug)", nets={"1": "SWCLK", "2": "SWD", "3": "GND"})
 
@@ -408,7 +410,7 @@ def relax(margin=0.0, iters=600):
           (n + 1, sum(1 for it in items if abs(it["dx"]) > 1e-6 or abs(it["dy"]) > 1e-6), worst, left))
 
 
-relax()
+relax(margin=float(os.environ.get("RELAX_MARGIN", "0.0")))
 
 
 # ================================================================== plane fan-out
