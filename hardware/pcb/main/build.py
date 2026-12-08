@@ -66,8 +66,8 @@ names = [n for n in m.group(1).split() if n not in POWER]
 s = s.replace(m.group(0), m.group(0).replace(m.group(1), " ".join(names)))
 # Net classes come from the project file next to the board (unrouted.kicad_pcb has one). A board loaded without it (FR_RESUME) would
 # export KiCad's defaults (0.2 mm track and clearance, 0.6 / 0.3 via), so write the intended numbers into the DSN either way:
-# 0.15 mm track, 0.1 mm clearance, 0.5 / 0.25 via (JLCPCB's 4-layer limits are 0.09 / 0.09). SIG_W and SIG_CLR (um) are knobs.
-SIG_W = os.environ.get("SIG_W", "150")
+# 0.127 mm (5 mil) track, 0.1 mm clearance, 0.5 / 0.25 via (JLCPCB's 4-layer limits are 0.09 / 0.09). SIG_W and SIG_CLR (um) are knobs.
+SIG_W = os.environ.get("SIG_W", "127")
 SIG_CLR = os.environ.get("SIG_CLR", "100.1")
 dflt = re.search(r'\(class kicad_default "" .*?\n    \)\n', s, re.S)
 assert dflt, "default class not found"
@@ -82,8 +82,8 @@ s = re.sub(r"(\n    \(rule\n      \(width )\d+(\)\n      \(clearance )[\d.]+(\)\
 # (V11 and VREG_LX carry the RP2350's own regulator current, a few hundred mA at most) can be narrower.
 # Knobs for routing experiments: PWR_W, PWR_CLR (um), MID_NETS (comma list), MID_W (um).
 PWR_W = os.environ.get("PWR_W", "300")
-PWR_CLR = os.environ.get("PWR_CLR", "150.1")
-MID = [n for n in os.environ.get("MID_NETS", "").split(",") if n]
+PWR_CLR = os.environ.get("PWR_CLR", "100.1")
+MID = [n for n in os.environ.get("MID_NETS", "V11,VREG_LX").split(",") if n]
 MID_W = os.environ.get("MID_W", "200")
 POWER_ONLY = [n for n in POWER if n not in MID]
 power = ('    (class Power "" %s\n      (circuit\n        (use_via %s_500:250_um)\n      )\n'
