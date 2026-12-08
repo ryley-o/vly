@@ -170,12 +170,17 @@ class Ripper:
         self.fixed = fixed
         self.history = {}
         self.removed = []
+        self.extra = None
+        self.scope = None
         names = sorted(str(n.GetNetname()) for n in board.GetNetInfo().NetsByNetcode().values())
         self.netids = {n: i + 1 for i, n in enumerate(names)}
         self.byid = {i: n for n, i in self.netids.items()}
 
     def pieces(self, net):
         items = C.copper_of_net(self.board, net)
+        if self.scope:                                  # only the pads of these parts count (preroute: the USB-C corner)
+            items = [it for it in items
+                     if it[0] != "pad" or pcbnew.Cast_to_FOOTPRINT(it[1].GetParentFootprint()).GetReference() in self.scope]
         return C.components(items) if len(items) > 1 else [items]
 
     def closest_pair(self, comps):
@@ -209,6 +214,10 @@ class Ripper:
         grid = window(A + B)
         block = C.draw_obstacles(self.board, grid, net, hw, False)
         vblock = C.draw_obstacles(self.board, grid, net, hw, True)
+        if self.extra is not None:                      # optional extra keep-outs (preroute: the escape lanes of the big IC)
+            eb, ev = self.extra(grid, net, hw)
+            block = [a | b for a, b in zip(block, eb)]
+            vblock = [a | b for a, b in zip(vblock, ev)]
         path = C.astar(block, vblock, C.raster_component(A, grid), C.raster_component(B, grid), grid)
         if not path or len(path) < 3:
             return False

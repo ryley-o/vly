@@ -41,6 +41,46 @@ def net_span(board, name):
     return (max(xs) - min(xs)) + (max(ys) - min(ys)) if xs else 0.0
 
 
+def lane_keepouts(board, refs=("U1",), length=1.4):
+    """a function giving the cells other nets' tracks and vias must stay out of: a straight lane out of every signal pad of
+    the named parts (the pads of the big IC are 0.4 mm apart; a track laid across their escape routes walls them in)"""
+    lanes = []
+    for f in board.GetFootprints():
+        if f.GetReference() not in refs:
+            continue
+        fc = f.GetPosition()
+        for p in f.Pads():
+            nm = p.GetNetname()
+            if nm in ("GND", "V33", "") or not p.GetNumber().isdigit():
+                continue
+            bb = p.GetBoundingBox()
+            w, h = ToMM(bb.GetWidth()), ToMM(bb.GetHeight())
+            cx, cy = ToMM(p.GetPosition().x), ToMM(p.GetPosition().y)
+            if w > h:
+                d, L = (1 if cx >= ToMM(fc.x) else -1, 0), w / 2 + length
+            else:
+                d, L = (0, 1 if cy >= ToMM(fc.y) else -1), h / 2 + length
+            lanes.append((nm, cx, cy, cx + d[0] * L, cy + d[1] * L))
+
+    def extra(grid, net, hw):
+        from PIL import Image, ImageDraw
+        import numpy as np
+        out = []
+        for via_mode in (False, True):
+            img = Image.new("L", (grid.w, grid.h), 0)
+            dr = ImageDraw.Draw(img)
+            half = 0.075 + C.CLR + (C.VIA_D / 2 if via_mode else hw) + C.MARGIN
+            for (nm, x0, y0, x1, y1) in lanes:
+                if nm == net:
+                    continue
+                a, b = grid.px(x0, y0), grid.px(x1, y1)
+                dr.line([a, b], fill=255, width=max(1, int(round(2 * half / C.RES))))
+            m = np.array(img) > 0
+            out.append([m, m] if via_mode else [m, np.zeros_like(m)])
+        return out[0], out[1]
+    return extra
+
+
 def main():
     path = sys.argv[1]
     only = sys.argv[2:]
@@ -53,6 +93,8 @@ def main():
         order = usb + sorted(south - set(usb), key=lambda n: net_span(board, n))        # short ones first
     R.MAX_OPS = 0
     r = R.Ripper(board, set())
+    r.extra = lane_keepouts(board)
+    r.scope = {"J2", "U8", "R50", "R51"}               # the USB-C corner; the rest of each net is left to Freerouting
     done, failed = [], []
     for net in order:
         ok = r.connect(net, print)

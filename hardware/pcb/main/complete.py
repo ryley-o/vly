@@ -168,7 +168,13 @@ def touches(a, b):
     ka, oa = a
     kb, ob = b
     if ka == "pad" and kb == "pad":
-        return False
+        # two pads of one net whose copper overlaps are one piece (the USB-C receptacle lists A4/B9 and A9/B4 on top of each other)
+        if oa.GetNetname() != ob.GetNetname():
+            return False
+        if not any(oa.IsOnLayer(ly) and ob.IsOnLayer(ly) for ly in LAYERS):
+            return False
+        ba, bb = oa.GetBoundingBox(), ob.GetBoundingBox()
+        return ba.Intersects(bb)
     if kb == "pad":
         return touches(b, a)
     if ka == "pad":

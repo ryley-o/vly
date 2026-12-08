@@ -277,8 +277,10 @@ U8_X, U8_Y = float(os.environ.get("U8_X", "0.0")), float(os.environ.get("U8_Y", 
 U8 = place("U8", load("Package_TO_SOT_SMD", "SOT-23-6"), U8_X, -BY + U8_Y, rot=0, side="B", value="USBLC6-2SC6",
            lcsc="C7519", show_ref=False,
            nets={"1": "USB_DP", "6": "USB_DP", "3": "USB_DM", "4": "USB_DM", "2": "GND", "5": "VBUS"})
-R("5.1k", -5.2, -BY + 13.0, "CC1", "GND", rot=90, side="B", ref="R50")
-R("5.1k", -6.8, -BY + 13.0, "CC2", "GND", rot=90, side="B", ref="R51")
+# CC1 (pad A5, right of the data pads) gets its resistor on the right, CC2 (pad B5, left of them) on the left: with both on
+# the left, CC1 had to cross the D+ / D- tracks and Freerouting often left it open
+R("5.1k", 5.2, -BY + 13.0, "CC1", "GND", rot=90, side="B", ref="R50")
+R("5.1k", -5.2, -BY + 13.0, "CC2", "GND", rot=90, side="B", ref="R51")
 SWB = place("SW9", fps.tact1088(), -13.0, -BY + 5.5, rot=0, side="B", value="TS-1088 BOOT", lcsc="C720477",
             nets={"1": "N_BOOT", "2": "GND"}, show_ref=False)
 SWR = place("SW10", fps.tact1088(), 13.0, -BY + 5.5, rot=0, side="B", value="TS-1088 RESET", lcsc="C720477",
