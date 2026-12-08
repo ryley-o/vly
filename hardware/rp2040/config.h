@@ -10,12 +10,28 @@
  * The parallel path is the recommended one (docs/hardware-plan.md). Neither has been run on a board. */
 #ifdef VLY_DISPLAY_PARALLEL
 #define LCD_PARALLEL   1
+#ifdef VLY_BOARD_FINAL
+/* The final handheld board (hardware/pcb/main, FINAL-DESIGN.md section 3). The data bus runs REVERSED on GPIO 2..9 (DB7 on GP2 ...
+ * DB0 on GP9) because that is what routes cleanly; every byte goes through a 256-entry table (LCD_BUS) on its way to the PIO. */
+#define LCD_BUS_REVERSED 1
+#define LCD_PIN_D0     2
+#define LCD_PIN_WR     10
+#define LCD_PIN_DC     11
+#define LCD_PIN_CS     12
+#define LCD_PIN_RST    13
+#define LCD_PIN_TE     14    /* tearing effect out of the panel (optional) */
+#define LCD_PIN_BL     15    /* PWM into the TPS61165 CTRL pin: 5..100 kHz */
+#define AMP_SD_PIN     24    /* PAM8302A shutdown: high = amplifier on */
+#define VBUS_SENSE_PIN 28    /* 100k/100k divider from VBUS: high = USB power present */
+#define CART_CS1_PIN   0     /* QMI chip select 1 = the cartridge, mapped at 0x11000000 */
+#else
 #define LCD_PIN_D0     10    /* D0..D7 on GPIO 10..17 */
 #define LCD_PIN_WR     18
 #define LCD_PIN_DC     19
 #define LCD_PIN_CS     20
 #define LCD_PIN_RST    21
 #define LCD_PIN_BL     22
+#endif
 #define LCD_WIDTH      480
 #define LCD_HEIGHT     320
 #define LCD_SCALE      2
@@ -54,6 +70,16 @@
 #define LCD_Y_OFFSET   ((LCD_HEIGHT - 144 * LCD_SCALE) / 2)
 
 /* ---- buttons: active low with internal pull-ups ---- */
+#ifdef VLY_BOARD_FINAL
+#define PIN_UP      16
+#define PIN_DOWN    17
+#define PIN_LEFT    18
+#define PIN_RIGHT   19
+#define PIN_SELECT  20
+#define PIN_A       21
+#define PIN_B       22
+#define PIN_START   23
+#else
 #define PIN_UP      2
 #define PIN_DOWN    3
 #define PIN_LEFT    4
@@ -62,6 +88,7 @@
 #define PIN_B       7
 #define PIN_START   8
 #define PIN_SELECT  9
+#endif
 
 /* ---- audio: PWM on one pin into an RC filter and a small amplifier ---- */
 #define AUDIO_RATE  22050u

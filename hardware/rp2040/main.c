@@ -25,6 +25,11 @@
 #include "cart.h"                /* generated into the build folder from -DVLY_CART */
 #endif
 #include "../../c/boot_rom.h"
+#ifdef VLY_BOARD_FINAL
+#include "cart_flash.h"
+static cart_info_t cart;          /* the inserted cartridge, if any */
+static bool cart_active;          /* the game is read from it, and its save goes to it */
+#endif
 
 #if LCD_PARALLEL
 /* ---------------- display, rev B: 3.5" ILI9488 on an 8-bit parallel bus, PIO + DMA ----------------
@@ -40,6 +45,16 @@ static uint lcd_sm, lcd_dma;
 static uint8_t line_buf[2][LINE_BYTES];
 static int line_sel;
 
+/* the final board wires the data bus reversed (DB7 on the lowest pin): one table turns a byte into what the pins must carry */
+#if defined(LCD_BUS_REVERSED) && LCD_BUS_REVERSED
+static uint8_t bus_tab[256];
+static void bus_init(void) { for (int i = 0; i < 256; i++) { uint8_t r = 0; for (int b = 0; b < 8; b++) if (i & (1 << b)) r |= (uint8_t)(0x80 >> b); bus_tab[i] = r; } }
+#define LCD_BUS(b) ((uint32_t)bus_tab[(uint8_t)(b)])
+#else
+static void bus_init(void) {}
+#define LCD_BUS(b) ((uint32_t)(uint8_t)(b))
+#endif
+
 static void lcd_wait_idle(void) {
     lcd_pio->fdebug = 1u << (PIO_FDEBUG_TXSTALL_LSB + lcd_sm);
     while (!(lcd_pio->fdebug & (1u << (PIO_FDEBUG_TXSTALL_LSB + lcd_sm)))) tight_loop_contents();
@@ -49,11 +64,11 @@ static void lcd_dma_wait(void) { dma_channel_wait_for_finish_blocking(lcd_dma); 
 static void lcd_cmd(uint8_t c) {
     lcd_wait_idle();
     gpio_put(LCD_PIN_DC, 0);
-    pio_sm_put_blocking(lcd_pio, lcd_sm, c);
+    pio_sm_put_blocking(lcd_pio, lcd_sm, LCD_BUS(c));
     lcd_wait_idle();
     gpio_put(LCD_PIN_DC, 1);
 }
-static void lcd_data(const uint8_t *d, size_t n) { for (size_t i = 0; i < n; i++) pio_sm_put_blocking(lcd_pio, lcd_sm, d[i]); lcd_wait_idle(); }
+static void lcd_data(const uint8_t *d, size_t n) { for (size_t i = 0; i < n; i++) pio_sm_put_blocking(lcd_pio, lcd_sm, LCD_BUS(d[i])); lcd_wait_idle(); }
 static void lcd_cmd_arg(uint8_t c, const uint8_t *args, size_t n) { lcd_cmd(c); if (n) lcd_data(args, n); }
 
 static void lcd_window(int x0, int y0, int x1, int y1) {
@@ -66,6 +81,7 @@ static void lcd_window(int x0, int y0, int x1, int y1) {
 }
 
 static void lcd_init(void) {
+    bus_init();
     const uint pins[] = { LCD_PIN_DC, LCD_PIN_CS, LCD_PIN_RST };
     for (unsigned i = 0; i < sizeof pins / sizeof pins[0]; i++) { gpio_init(pins[i]); gpio_set_dir(pins[i], GPIO_OUT); gpio_put(pins[i], 1); }
     /* two PIO cycles per byte: the state machine runs at 2 / LCD_WRITE_NS */
@@ -153,7 +169,7 @@ static void hal_display_line(void *user, int y, const uint16_t *px) {
     lcd_dma_wait();                                        /* the buffer we are about to overwrite may still be draining */
     int o = 0;
     for (int x = 0; x < 160; x++)
-        for (int k = 0; k < LCD_SCALE; k++) { out[o++] = (uint8_t)(px[x] >> 8); out[o++] = (uint8_t)px[x]; }
+        for (int k = 0; k < LCD_SCALE; k++) { out[o++] = (uint8_t)LCD_BUS(px[x] >> 8); out[o++] = (uint8_t)LCD_BUS(px[x]); }
     for (int k = 1; k < LCD_SCALE; k++) { memcpy(out + k * 160 * LCD_SCALE * 2, out, 160 * LCD_SCALE * 2); }
     dma_channel_set_read_addr(lcd_dma, out, false);
     dma_channel_set_trans_count(lcd_dma, LINE_BYTES, true);
@@ -291,6 +307,9 @@ static bool audio_tick(struct repeating_timer *t) {
 
 static void audio_init(void) {
     static struct repeating_timer timer;
+#ifdef AMP_SD_PIN
+    gpio_init(AMP_SD_PIN); gpio_set_dir(AMP_SD_PIN, GPIO_OUT); gpio_put(AMP_SD_PIN, 1);   /* PAM8302A on (it also has a pull-down on the board) */
+#endif
     gpio_set_function(AUDIO_PIN, GPIO_FUNC_PWM);
     uint slice = pwm_gpio_to_slice_num(AUDIO_PIN);
     pwm_set_wrap(slice, 1023);                  /* 250 MHz / 1024 = 244 kHz carrier, far above the audio band */
@@ -315,6 +334,9 @@ static const uint8_t *save_flash(void) { return (const uint8_t *)(XIP_BASE + SAV
 /* The sector starts with "VLYS" and then holds the 1,024-byte save; an erased sector reads as 0xFF. */
 static int hal_save_load(void *user, uint8_t *buf) {
     (void)user;
+#ifdef VLY_BOARD_FINAL
+    if (cart_active) return cart_save_load(&cart, buf, VLY_SAVE_SIZE);
+#endif
     const uint8_t *p = save_flash();
     if (memcmp(p, "VLYS", 4) != 0) return 0;
     memcpy(buf, p + 4, VLY_SAVE_SIZE);
@@ -323,6 +345,9 @@ static int hal_save_load(void *user, uint8_t *buf) {
 
 static void hal_save_store(void *user, const uint8_t *buf) {
     (void)user;
+#ifdef VLY_BOARD_FINAL
+    if (cart_active) { cart_save_store(&cart, buf, VLY_SAVE_SIZE); return; }
+#endif
     static uint8_t page[FLASH_PAGE_SIZE * 5];                       /* 4 + 1024 bytes, padded to whole pages */
     memset(page, 0xFF, sizeof page);
     memcpy(page, "VLYS", 4);
@@ -344,6 +369,42 @@ static void hal_wait_vsync(void *user) {
     next_frame = delayed_by_us(next_frame, 16667);   /* 60 Hz (16,666.7 us) */
 }
 
+/* ---------------- writing a cartridge (final board) ----------------
+ * `node hardware/tools/vlyflash.mjs game.vlc` makes a UF2 that holds only a cartridge image at PAYLOAD_OFFSET in the boot flash. Drag it onto the
+ * RP2350 drive (BOOT + USB) with an empty cartridge inserted: the console finds the image at start-up, programs and verifies the
+ * cartridge, shows a solid colour (amber: working, green: done, anything else: failed) and, once done, erases the image so the next
+ * start is a normal one. START held at power-on skips all this (a way out of a bad image). */
+#ifdef VLY_BOARD_FINAL
+#define PAYLOAD_OFFSET 0x200000u
+typedef struct { char magic[4]; uint32_t len; uint32_t crc; uint32_t reserved; } payload_t;
+
+static void status_fill(uint16_t color) {
+    uint16_t row[160];
+    for (int i = 0; i < 160; i++) row[i] = color;
+    hal_display_begin(NULL);
+    for (int y = 0; y < 144; y++) hal_display_line(NULL, y, row);
+    hal_display_end(NULL);
+}
+
+static void payload_run(void) {
+    const payload_t *p = (const payload_t *)(XIP_BASE + PAYLOAD_OFFSET);
+    if (memcmp(p->magic, "VLYP", 4) != 0) return;
+    if (hal_buttons(NULL) & VLY_BTN_START) return;
+    const uint8_t *image = (const uint8_t *)p + sizeof *p;
+    status_fill(0xFD20);                                   /* amber */
+    cart_info_t ci;
+    bool ok = p->len >= CART_HEADER_BYTES + 16 && p->len <= CART_HEADER_BYTES + CART_ROM_MAX &&
+              cart_chip(&ci, CART_CS1_PIN) && cart_crc32(image, p->len) == p->crc && cart_write(&ci, 0, image, p->len);
+    status_fill(ok ? 0x07E0 : 0xF800);                     /* green / red */
+    if (ok) {
+        uint32_t ints = save_and_disable_interrupts();
+        flash_range_erase(PAYLOAD_OFFSET, FLASH_SECTOR_SIZE);   /* the image is gone: the next start is a normal one */
+        restore_interrupts(ints);
+    }
+    for (;;) sleep_ms(1000);                               /* power off, then on */
+}
+#endif
+
 /* ---------------- main ---------------- */
 
 #ifndef SYS_CLOCK_KHZ
@@ -359,13 +420,22 @@ int main(void) {
 
     lcd_init();
     buttons_init();
+#ifdef VLY_BOARD_FINAL
+    payload_run();                                         /* returns at once unless a cartridge image is waiting */
+    const uint8_t *rom = cart_data;
+    uint32_t rom_len = cart_size;
+    if (cart_open(&cart, CART_CS1_PIN)) { rom = cart.rom; rom_len = cart.rom_len; cart_active = true; }   /* else: the game built into the boot flash */
+#else
+    const uint8_t *rom = cart_data;
+    uint32_t rom_len = cart_size;
+#endif
     audio_init();
 
     static const vly_hal_t hal = {
         NULL, hal_wait_vsync, hal_buttons, hal_display_begin, hal_display_line, hal_display_end,
         hal_audio_push, hal_save_load, hal_save_store,
     };
-    int rc = vly_device_init_with_boot(&device, &hal, cart_data, cart_size, AUDIO_RATE, vly_boot_rom, sizeof vly_boot_rom, VLY_BOOT_FRAMES);
+    int rc = vly_device_init_with_boot(&device, &hal, rom, rom_len, AUDIO_RATE, vly_boot_rom, sizeof vly_boot_rom, VLY_BOOT_FRAMES);
     if (rc != 0) for (;;) sleep_ms(1000);   /* bad cartridge: a real device would draw an error screen */
     next_frame = get_absolute_time();
     vly_device_run(&device);

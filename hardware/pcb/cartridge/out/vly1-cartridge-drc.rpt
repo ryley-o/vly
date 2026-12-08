@@ -1,0 +1,46 @@
+** Drc report for /home/user/artblocks-valley3/vly/hardware/pcb/cartridge/out/vly1-cartridge.kicad_pcb **
+** Created on 2026-12-08 20:09:33 **
+
+** Found 12 DRC violations **
+[lib_footprint_issues]: The current configuration does not include the library ''.
+    Local override; Severity: warning
+    @(0.0000 mm, -19.0000 mm): Footprint U1
+[lib_footprint_issues]: The current configuration does not include the library ''.
+    Local override; Severity: warning
+    @(4.4000 mm, -23.2000 mm): Footprint C1
+[lib_footprint_issues]: The current configuration does not include the library 'VLY'.
+    Local override; Severity: warning
+    @(3.2000 mm, -3.9000 mm): Footprint P4
+[lib_footprint_issues]: The current configuration does not include the library 'VLY'.
+    Local override; Severity: warning
+    @(6.4000 mm, -3.9000 mm): Footprint P3
+[lib_footprint_issues]: The current configuration does not include the library 'VLY'.
+    Local override; Severity: warning
+    @(12.8000 mm, -3.9000 mm): Footprint P1
+[lib_footprint_issues]: The current configuration does not include the library 'VLY'.
+    Local override; Severity: warning
+    @(-9.6000 mm, -3.9000 mm): Footprint P8
+[lib_footprint_issues]: The current configuration does not include the library 'VLY'.
+    Local override; Severity: warning
+    @(0.0000 mm, -3.9000 mm): Footprint P5
+[lib_footprint_issues]: The current configuration does not include the library 'VLY'.
+    Local override; Severity: warning
+    @(-3.2000 mm, -3.9000 mm): Footprint P6
+[lib_footprint_issues]: The current configuration does not include the library 'VLY'.
+    Local override; Severity: warning
+    @(-6.4000 mm, -3.9000 mm): Footprint P7
+[lib_footprint_issues]: The current configuration does not include the library 'VLY'.
+    Local override; Severity: warning
+    @(9.6000 mm, -3.9000 mm): Footprint P2
+[lib_footprint_issues]: The current configuration does not include the library 'VLY'.
+    Local override; Severity: warning
+    @(-12.8000 mm, -3.9000 mm): Footprint P9
+[via_dangling]: Via is not connected or connected on only one layer
+    Local override; Severity: warning
+    @(-6.4000 mm, -7.8000 mm): Via [C_SD3] on F.Cu - B.Cu
+
+** Found 0 unconnected pads **
+
+** Found 0 Footprint errors **
+
+** End of Report **

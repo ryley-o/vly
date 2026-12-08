@@ -35,6 +35,12 @@ if(VLY_DISPLAY STREQUAL "parallel")
   target_link_libraries(vly1 hardware_pio hardware_dma)
   pico_generate_pio_header(vly1 ${CMAKE_CURRENT_LIST_DIR}/lcd_parallel.pio)
 endif()
+# -DVLY_BOARD=final: the final handheld board (hardware/pcb/main): pins from config.h, 16 MB boot flash, RP2350A. Use with
+#   -DPICO_BOARD=pico2 -DVLY_DISPLAY=parallel -DVLY_LCD=hx8357d
+set(VLY_BOARD "" CACHE STRING "final = the final handheld board")
+if(VLY_BOARD STREQUAL "final")
+  target_compile_definitions(vly1 PRIVATE VLY_BOARD_FINAL=1 PICO_FLASH_SIZE_BYTES=16777216)
+endif()
 if(PICO_PLATFORM STREQUAL "rp2350-arm-s")
   target_compile_definitions(vly1 PRIVATE SYS_CLOCK_KHZ=200000)
 endif()
