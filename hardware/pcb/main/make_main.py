@@ -708,7 +708,10 @@ def plane(layer, netname, inset=0.35):
 
 
 plane(pcbnew.In1_Cu, "GND")
-plane(pcbnew.In2_Cu, "V33")
+if int(os.environ.get("LAYERS", "4")) == 6:
+    plane(pcbnew.In4_Cu, "V33")           # In2 and In3 carry signals
+else:
+    plane(pcbnew.In2_Cu, "V33")
 
 if __name__ == "__main__":
     out = sys.argv[1]

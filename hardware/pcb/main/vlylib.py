@@ -7,6 +7,7 @@ turned counter-clockwise by `rot` as seen from the FRONT of the board (for rear 
 footprint is first mirrored left-right, which is what looking through the board does).
 """
 import math
+import os
 import pcbnew
 from pcbnew import FromMM as mm, ToMM
 
@@ -16,7 +17,7 @@ FP = "/usr/share/kicad/footprints/"
 class Ctx:
     def __init__(self):
         self.board = pcbnew.BOARD()
-        self.board.SetCopperLayerCount(4)
+        self.board.SetCopperLayerCount(int(os.environ.get("LAYERS", "4")))   # LAYERS=6: F, GND, signal, signal, 3.3 V, B
         self.nets = {}
         self.parts = {}          # ref -> dict(value, lcsc, fp, side, assemble, note)
         self.fps = {}            # ref -> footprint object

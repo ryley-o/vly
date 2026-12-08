@@ -55,7 +55,10 @@ assert pcbnew.ExportSpecctraDSN(pcbnew.LoadBoard(RESUME) if RESUME else b, dsn),
 s = open(dsn).read()
 # the inner layers are the GND and 3.3 V planes: tell the router they are power layers, so signals stay on F.Cu and B.Cu
 # (otherwise tracks on them cut the planes into islands)
-for ly in ("In1.Cu", "In2.Cu"):
+NL = int(os.environ.get("LAYERS", "4"))                    # 4: F, GND, 3.3 V, B   6: F, GND, signal, signal, 3.3 V, B
+PLANES = ("In1.Cu", "In2.Cu") if NL == 4 else ("In1.Cu", "In4.Cu")
+VIA = "Via[0-%d]" % (NL - 1)
+for ly in PLANES:
     s = s.replace("(layer %s\n      (type signal)" % ly, "(layer %s\n      (type power)" % ly)
 assert s.count("(type power)") == 2
 m = re.search(r'\(class kicad_default "" (.*?)\n      \(circuit', s, re.S)
@@ -69,7 +72,7 @@ SIG_CLR = os.environ.get("SIG_CLR", "100.1")
 dflt = re.search(r'\(class kicad_default "" .*?\n    \)\n', s, re.S)
 assert dflt, "default class not found"
 blk = dflt.group(0)
-blk2 = blk.replace("Via[0-3]_600:300_um", "Via[0-3]_500:250_um")
+blk2 = blk.replace("Via[0-%d]_600:300_um" % (NL - 1), VIA + "_500:250_um")
 blk2 = re.sub(r"\(width \d+\)", "(width %s)" % SIG_W, blk2)
 blk2 = re.sub(r"\(clearance [\d.]+\)", "(clearance %s)" % SIG_CLR, blk2)
 s = s.replace(blk, blk2)
@@ -83,11 +86,11 @@ PWR_CLR = os.environ.get("PWR_CLR", "150.1")
 MID = [n for n in os.environ.get("MID_NETS", "").split(",") if n]
 MID_W = os.environ.get("MID_W", "200")
 POWER_ONLY = [n for n in POWER if n not in MID]
-power = ('    (class Power "" %s\n      (circuit\n        (use_via Via[0-3]_500:250_um)\n      )\n'
-         '      (rule\n        (width %s)\n        (clearance %s)\n      )\n    )\n') % (" ".join(POWER_ONLY), PWR_W, PWR_CLR)
+power = ('    (class Power "" %s\n      (circuit\n        (use_via %s_500:250_um)\n      )\n'
+         '      (rule\n        (width %s)\n        (clearance %s)\n      )\n    )\n') % (" ".join(POWER_ONLY), VIA, PWR_W, PWR_CLR)
 if MID:
-    power += ('    (class Mid "" %s\n      (circuit\n        (use_via Via[0-3]_500:250_um)\n      )\n'
-              '      (rule\n        (width %s)\n        (clearance %s)\n      )\n    )\n') % (" ".join(MID), MID_W, PWR_CLR)
+    power += ('    (class Mid "" %s\n      (circuit\n        (use_via %s_500:250_um)\n      )\n'
+              '      (rule\n        (width %s)\n        (clearance %s)\n      )\n    )\n') % (" ".join(MID), VIA, MID_W, PWR_CLR)
 i = s.index("  (wiring")
 j = s.rindex("  )\n", 0, i)
 s = s[:j] + power + s[j:]
@@ -121,7 +124,8 @@ def import_ses(board, path):
     res = [x for x in routes if isinstance(x, list) and x[0] == "resolution"][0]
     unit_nm = {"um": 1000.0, "mm": 1e6}[res[1]] / float(res[2])
     netlist = [x for x in routes if isinstance(x, list) and x[0] == "network_out"][0]
-    layer_ids = {"F.Cu": pcbnew.F_Cu, "In1.Cu": pcbnew.In1_Cu, "In2.Cu": pcbnew.In2_Cu, "B.Cu": pcbnew.B_Cu}
+    layer_ids = {"F.Cu": pcbnew.F_Cu, "In1.Cu": pcbnew.In1_Cu, "In2.Cu": pcbnew.In2_Cu, "In3.Cu": pcbnew.In3_Cu,
+                 "In4.Cu": pcbnew.In4_Cu, "B.Cu": pcbnew.B_Cu}
     nets = {n.GetNetname(): n for n in board.GetNetInfo().NetsByNetcode().values()}
     nt = nv = 0
     have_v = {(v.GetPosition().x, v.GetPosition().y, v.GetNetname()) for v in board.GetTracks()
@@ -233,7 +237,7 @@ if "--nofab" in sys.argv:
 gb = os.path.join(OUT, "gerbers")
 shutil.rmtree(gb, ignore_errors=True)
 os.makedirs(gb)
-layers = "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,F.Paste,B.Paste,Edge.Cuts"
+layers = ("F.Cu,In1.Cu,In2.Cu,B.Cu" if NL == 4 else "F.Cu,In1.Cu,In2.Cu,In3.Cu,In4.Cu,B.Cu") + ",F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,F.Paste,B.Paste,Edge.Cuts"
 run(["kicad-cli", "pcb", "export", "gerbers", "--output", gb + "/", "--layers", layers,
      "--no-x2", "--subtract-soldermask", pcb])
 run(["kicad-cli", "pcb", "export", "drill", "--output", gb + "/", "--format", "excellon",

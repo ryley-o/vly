@@ -61,7 +61,7 @@ class Grid:
         return self.x0 + i * RES, self.y0 + j * RES
 
 
-def draw_obstacles(board, grid, net, hw, via_mode):
+def draw_obstacles(board, grid, net, hw, via_mode, tracks=True):
     """boolean arrays [layer][j][i]: True = a track of half width hw (or a via if via_mode) may NOT have its centre here"""
     grow = (VIA_D / 2 if via_mode else hw) + CLR + MARGIN
     imgs = [Image.new("L", (grid.w, grid.h), 0) for _ in LAYERS]
@@ -108,7 +108,7 @@ def draw_obstacles(board, grid, net, hw, via_mode):
                 r = ToMM(t.GetWidth()) / 2 + grow
                 for dr in drs:
                     disc(dr, cx, cy, r)
-        elif t.GetNetname() != net:
+        elif tracks and t.GetNetname() != net:
             li = 0 if t.GetLayer() == pcbnew.F_Cu else 1 if t.GetLayer() == pcbnew.B_Cu else None
             if li is None:
                 continue
@@ -224,8 +224,10 @@ def raster_component(comp, grid):
     for kind, o in comp:
         if kind == "pad":
             bb = o.GetBoundingBox()
-            a = grid.px(ToMM(bb.GetLeft()), ToMM(bb.GetTop()))
-            b = grid.px(ToMM(bb.GetRight()), ToMM(bb.GetBottom()))
+            # shrunk by up to 0.1 mm: a track end that only grazes a rounded corner of the bounding box is not a connection
+            sh = min(0.1, 0.3 * min(ToMM(bb.GetWidth()), ToMM(bb.GetHeight())))
+            a = grid.px(ToMM(bb.GetLeft()) + sh, ToMM(bb.GetTop()) + sh)
+            b = grid.px(ToMM(bb.GetRight()) - sh, ToMM(bb.GetBottom()) - sh)
             for li, ly in enumerate(LAYERS):
                 if o.IsOnLayer(ly):
                     drs[li].rectangle([a, b], fill=255)
