@@ -111,8 +111,8 @@ module front() {
     translate([0, -31.0, -eps]) linear_extrude(0.4) text("VLY-1", size = 6.2, font = "Liberation Sans:style=Bold", halign = "center", valign = "center", spacing = 1.08);
     // button legends
     for (t = [[BTN_A, "A", [0, -9.0]], [BTN_B, "B", [0, -9.0]]]) translate([t[0][0] + t[2][0], t[0][1] + t[2][1], -eps]) linear_extrude(0.4) text(t[1], size = 3.2, font = "Liberation Sans:style=Bold", halign = "center", valign = "center");
-    translate([BTN_START[0], BTN_START[1] - 7.0, -eps]) linear_extrude(0.4) text("START", size = 2.0, font = "Liberation Sans:style=Bold", halign = "center", valign = "center");
-    translate([BTN_SELECT[0], BTN_SELECT[1] - 7.0, -eps]) linear_extrude(0.4) text("SELECT", size = 2.0, font = "Liberation Sans:style=Bold", halign = "center", valign = "center");
+    translate([BTN_START[0], BTN_START[1] - 7.0, -eps]) linear_extrude(0.4) text("START", size = 2.6, font = "Liberation Sans:style=Bold", halign = "center", valign = "center");
+    translate([BTN_SELECT[0], BTN_SELECT[1] - 7.0, -eps]) linear_extrude(0.4) text("SELECT", size = 2.6, font = "Liberation Sans:style=Bold", halign = "center", valign = "center");
     // d-pad arrows
     for (a = [0, 90, 180, 270]) translate([DP[0], DP[1], -eps]) rotate(a) translate([DP_R + 1.4, 0, 0]) linear_extrude(0.4) polygon([[1.4, 0], [-1.0, 1.4], [-1.0, -1.4]]);
   }
@@ -172,8 +172,8 @@ module rear() {
     translate([SW[0] - 5.1, H / 2 - wall - 0.5, 10.8]) cube([10.2, wall + 1, 3.4]);
     // engraved wordmark and legends on the outside of the roof
     translate([0, -22.5, zT - 0.4]) mirror([1, 0, 0]) linear_extrude(0.5) text("VLY-1", size = 9.0, font = "Liberation Sans:style=Bold", halign = "center", valign = "center", spacing = 1.08);
-    translate([-13, -33.4, zT - 0.4]) mirror([1, 0, 0]) linear_extrude(0.5) text("BOOT", size = 1.8, font = "Liberation Sans:style=Bold", halign = "center", valign = "center");
-    translate([13, -33.4, zT - 0.4]) mirror([1, 0, 0]) linear_extrude(0.5) text("RESET", size = 1.8, font = "Liberation Sans:style=Bold", halign = "center", valign = "center");
+    translate([-13, -33.4, zT - 0.4]) mirror([1, 0, 0]) linear_extrude(0.5) text("BOOT", size = 2.4, font = "Liberation Sans:style=Bold", halign = "center", valign = "center");
+    translate([13, -33.4, zT - 0.4]) mirror([1, 0, 0]) linear_extrude(0.5) text("RESET", size = 2.4, font = "Liberation Sans:style=Bold", halign = "center", valign = "center");
   }
   // key rib (the cartridge's chamfered edge goes under it; upside down it would hit it) and the detent bumps, added after the channel is cut
   translate([0, H / 2 - wall, 0]) rotate([90, 0, 0]) linear_extrude(H / 2 - wall - (cart_y0 - 3.4)) polygon([

@@ -56,7 +56,7 @@ Reverse-polarity protection comes free: with the cells backwards the P-FET's bod
 | 24 | AMP_SD | PAM8302A shutdown (high = on) |
 | 25 | spare | test pad |
 | 26 | AUDIO | PWM to the amp |
-| 27 | BATT_SENSE | 100 k / 100 k divider from the switched battery |
+| 27 | BATT_SENSE | 1 M / 1 M divider from the battery (high values: it draws almost nothing), 100 nF filter |
 | 28 | VBUS_SENSE | 100 k / 100 k divider from VBUS |
 | 29 | spare | test pad |
 | QSPI | SCLK, SD0..SD3, SS | boot flash. SCLK and SD0..SD3 also go to the cartridge through 33 ohm resistors |
@@ -197,14 +197,19 @@ for the detent. Pads are ENIG; hard gold would be better for many insertions.
 5. **Parts availability** at the factory (the stock listing changes every week).
 6. **Button feel** with the new switch. The nub/deck relation is the proven one; the first boards tell.
 7. **Thickness.** 17.6 mm flat and 26.6 mm at the hump is compact, not pocket. The AA cells set the hump.
-8. **Factory placement details** I could not check without the factory's tool: pick-and-place rotations (`jlc_rotations.json` is
-   applied, but a rotated part is the usual first-order surprise) and silkscreen text height (the factory wants 1.0 mm or more).
+8. **Pick-and-place rotations.** The CPL files use KiCad's own rotation for every part: no per-package correction has been
+   applied, because the factory's convention differs by package and I cannot see its library from here. A part that comes out turned
+   by 90 or 180 degrees is the usual first-order surprise. The factory's order tool draws every placed part over the board before you
+   pay: check pin 1 of each IC (U1, U2, U3, U4, U5, the cartridge's flash) and the polarised parts (diodes, the P-FET, the speaker amp)
+   there, and if one is turned, add its footprint name and the correction in degrees to `jlc_rotations.json` next to `build.py`
+   (both build scripts read it) and re-run.
 
 ## 8. Before you order
 
 1. Check the flat cable's contact side (risk 1). That is a 30-second look at the Adafruit board you have.
 2. Main board: 4 layers, 1.6 mm, ENIG (the 0.4 mm QFN and the gold look want it), assembly on both sides. Upload the gerbers, BOM and
-   CPL from `pcb/main/out/`; the factory tool shows stock and price per part and offers a substitute for anything missing.
+   CPL from `pcb/main/out/`; the factory tool shows stock and price per part and offers a substitute for anything missing, and draws every
+   part on the board: check the pin 1 of each IC there (risk 8).
 3. Cartridge board: 2 layers, **1.0 mm** (not 1.6), ENIG, assembly on one side. Order a handful: they are the consumable.
 4. The battery holder and the speaker are not on the factory BOM (you place them): that is the four joints.
 5. The carrier boards you already ordered are the stage 1B route and carry on independently.

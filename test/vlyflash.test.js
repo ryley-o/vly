@@ -81,3 +81,49 @@ test('command line: .vlc to .uf2, then --check, plus a raw image for a programme
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /unknown family/);
 });
+
+// The firmware side, compiled for real: the CRC function and the two structs are cut out of the firmware sources and checked against
+// what the tool writes, so the two halves cannot drift apart unnoticed.
+let haveCC = true;
+try { execFileSync('cc', ['--version'], { stdio: 'ignore' }); } catch { haveCC = false; }
+
+test('the firmware CRC and struct layouts (compiled from the real sources) agree with the tool', { skip: haveCC ? false : 'no C compiler' }, () => {
+  const cartH = fs.readFileSync(path.join(root, 'hardware', 'rp2040', 'cart_flash.h'), 'utf8');
+  const mainC = fs.readFileSync(path.join(root, 'hardware', 'rp2040', 'main.c'), 'utf8');
+  const crcFn = cartH.match(/static uint32_t cart_crc32\([^)]*\) \{[\s\S]*?\n\}/);
+  const hdr = cartH.match(/typedef struct \{[^}]*"VLYC"[^}]*\} cart_header_t;/);
+  const pay = mainC.match(/typedef struct \{ char magic\[4\]; uint32_t len; uint32_t crc; uint32_t reserved; \} payload_t;/);
+  assert.ok(crcFn && hdr && pay, 'the definitions were found in the firmware sources');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vlyflash-c-'));
+  const img = cartridgeImage(cart, 'Pong');
+  const p = payload(img);
+  fs.writeFileSync(path.join(dir, 'payload.bin'), p);
+  fs.writeFileSync(path.join(dir, 't.c'), `
+#include <stdio.h>
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+${hdr[0]}
+${pay[0]}
+${crcFn[0].replace(/^static /, '')}
+int main(int argc, char **argv) {
+    static uint8_t buf[2 * 1024 * 1024];
+    FILE *f = fopen(argv[1], "rb"); size_t n = fread(buf, 1, sizeof buf, f); fclose(f);
+    const payload_t *pl = (const payload_t *)buf;
+    const cart_header_t *h = (const cart_header_t *)(buf + sizeof *pl);
+    printf("%zu %zu %zu %zu %zu\\n", sizeof(payload_t), sizeof(cart_header_t), offsetof(cart_header_t, rom_len), offsetof(cart_header_t, rom_crc), offsetof(cart_header_t, title));
+    printf("%d %u %u\\n", memcmp(pl->magic, "VLYP", 4), pl->len, pl->crc);
+    printf("%u\\n", cart_crc32(buf + sizeof *pl, pl->len));
+    printf("%d %u %u %u %s\\n", memcmp(h->magic, "VLYC", 4), h->version, h->rom_len, h->rom_crc, h->title);
+    printf("%u\\n", cart_crc32(buf + sizeof *pl + 0x1000, h->rom_len));
+    (void)n; return 0;
+}
+`);
+  execFileSync('cc', ['-std=gnu99', '-Wall', '-o', path.join(dir, 't'), path.join(dir, 't.c')], { stdio: 'pipe' });
+  const lines = execFileSync(path.join(dir, 't'), [path.join(dir, 'payload.bin')], { encoding: 'utf8' }).trim().split('\n');
+  assert.equal(lines[0], '16 48 8 12 16', 'sizeof(payload_t), sizeof(cart_header_t) and the field offsets match the tool');
+  assert.equal(lines[1], `0 ${img.length} ${crc32(img)}`, 'the payload header the firmware reads');
+  assert.equal(lines[2], String(crc32(img)), 'the firmware CRC of the image equals the tool CRC');
+  assert.equal(lines[3], `0 1 ${cart.length} ${crc32(cart)} Pong`, 'the cartridge header the firmware reads');
+  assert.equal(lines[4], String(crc32(cart)));
+});
