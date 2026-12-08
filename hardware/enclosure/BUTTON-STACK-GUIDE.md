@@ -43,10 +43,10 @@ Everything is set by one chain of dimensions; get that chain right and no glue o
 3. **Lip too thin (0.2, one layer).** Weak, the knob stood 0.2 proud of the face, and the nubs sat slightly pressed. Fix: lip 0.6, nub 1.1, effective knob 0.55. **Works.**
 
 ## Printing and tuning
-- Print the deck face down (the lip is the first layers), caps head down (chamfer on the bed), no supports. 0.2 mm layers, 0.4 mm nozzle.
+- Print the deck face down (the lip is the first layers), caps head down (chamfer on the bed), no supports. (Layer heights assumed 0.2 mm: three layers make the 0.6 lip; adjust if you slice differently.)
 - Press each tact in from the rear until its cover touches the lip before screwing the deck on.
 - Cap still pressed at rest: sand 0.1 off that nub. Cap needs a long push: a layer of tape on the nub tip. Never adjust the deck face.
-- Test one button on a coupon (wall piece, one cap, one deck) before printing all eight; it is a 10-minute print.
+- Test one button on a coupon (wall piece, one cap, one deck) before printing all eight;.
 
 ## Related lesson from the same build
 Screw pilot holes for M2.5 self-tapping into PLA/PETG: 2.2 was hard to start; **2.35 with a 0.5 mm 45-degree lead-in cone** worked. Print holes small; flare the entry.
