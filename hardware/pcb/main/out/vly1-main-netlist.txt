@@ -1,0 +1,528 @@
+BT1  BatteryHolder_MPD_BC2AAPC_2xAA  (F.Cu)
+   pad     -
+   pad 1   BATP
+   pad 2   GND
+C2  C_0402_1005Metric  (F.Cu)
+   pad 1   V33
+   pad 2   GND
+C3  C_0402_1005Metric  (F.Cu)
+   pad 1   XIN
+   pad 2   GND
+C4  C_0402_1005Metric  (F.Cu)
+   pad 1   XOUT_R
+   pad 2   GND
+C5  C_0603_1608Metric  (B.Cu)
+   pad 1   V33
+   pad 2   GND
+C6  C_0402_1005Metric  (F.Cu)
+   pad 1   V33
+   pad 2   GND
+C7  C_0402_1005Metric  (F.Cu)
+   pad 1   V11
+   pad 2   GND
+C8  C_0402_1005Metric  (F.Cu)
+   pad 1   V11
+   pad 2   GND
+C9  C_0402_1005Metric  (F.Cu)
+   pad 1   VREG_AVDD
+   pad 2   GND
+C10  C_0402_1005Metric  (F.Cu)
+   pad 1   V11
+   pad 2   GND
+C11  C_0402_1005Metric  (F.Cu)
+   pad 1   V11
+   pad 2   GND
+C12  C_0402_1005Metric  (B.Cu)
+   pad 1   V33
+   pad 2   GND
+C13  C_0402_1005Metric  (B.Cu)
+   pad 1   V33
+   pad 2   GND
+C14  C_0402_1005Metric  (B.Cu)
+   pad 1   V33
+   pad 2   GND
+C15  C_0402_1005Metric  (B.Cu)
+   pad 1   V33
+   pad 2   GND
+C16  C_0402_1005Metric  (B.Cu)
+   pad 1   V33
+   pad 2   GND
+C17  C_0402_1005Metric  (B.Cu)
+   pad 1   V33
+   pad 2   GND
+C18  C_0402_1005Metric  (B.Cu)
+   pad 1   V33
+   pad 2   GND
+C20  C_0603_1608Metric  (F.Cu)
+   pad 1   VSYS
+   pad 2   GND
+C21  C_0603_1608Metric  (F.Cu)
+   pad 1   V33
+   pad 2   GND
+C22  C_0603_1608Metric  (F.Cu)
+   pad 1   V33
+   pad 2   GND
+C23  C_0603_1608Metric  (F.Cu)
+   pad 1   V33
+   pad 2   GND
+C24  C_0402_1005Metric  (F.Cu)
+   pad 1   VINA
+   pad 2   GND
+C25  C_0603_1608Metric  (F.Cu)
+   pad 1   VSYS
+   pad 2   GND
+C26  C_0402_1005Metric  (F.Cu)
+   pad 1   VBUS
+   pad 2   GND
+C27  C_0402_1005Metric  (F.Cu)
+   pad 1   BATT_SENSE
+   pad 2   GND
+C30  C_0805_2012Metric  (F.Cu)
+   pad 1   LEDA
+   pad 2   GND
+C31  C_0805_2012Metric  (F.Cu)
+   pad 1   V33
+   pad 2   GND
+C32  C_0402_1005Metric  (F.Cu)
+   pad 1   BL_COMP
+   pad 2   GND
+C33  C_0402_1005Metric  (F.Cu)
+   pad 1   BL_COMP
+   pad 2   GND
+C40  C_0603_1608Metric  (B.Cu)
+   pad 1   V33
+   pad 2   GND
+C41  C_0402_1005Metric  (B.Cu)
+   pad 1   V33
+   pad 2   GND
+C42  C_0402_1005Metric  (B.Cu)
+   pad 1   N_AUD
+   pad 2   AMP_INP
+C43  C_0402_1005Metric  (B.Cu)
+   pad 1   AMP_INN
+   pad 2   GND
+C44  C_0402_1005Metric  (B.Cu)
+   pad 1   N_AUD
+   pad 2   GND
+C50  C_0402_1005Metric  (B.Cu)
+   pad 1   V33
+   pad 2   GND
+D1  D_SOD-123  (F.Cu)
+   pad 1   VSYS
+   pad 2   VBUS
+D2  D_SOD-123  (F.Cu)
+   pad 1   LEDA
+   pad 2   SW_BL
+D3  D_SOD-123  (F.Cu)
+   pad 1   EN_D
+   pad 2   VBUS
+H1  MountingHole_2.7  (F.Cu)
+   pad     -
+H2  MountingHole_2.7  (F.Cu)
+   pad     -
+H3  MountingHole_2.7  (F.Cu)
+   pad     -
+H4  MountingHole_2.7  (F.Cu)
+   pad     -
+H5  MountingHole_2.7  (F.Cu)
+   pad     -
+H6  MountingHole_2.7  (F.Cu)
+   pad     -
+J1  FPC-50P-0.5mm-Bottom-Contact  (F.Cu)
+   pad 1   LEDK
+   pad 2   LEDA
+   pad 3   LEDA
+   pad 4   LEDA
+   pad 5   LEDA
+   pad 6   V33
+   pad 7   V33
+   pad 8   GND
+   pad 9   -
+   pad 10  LCD_RST
+   pad 11  -
+   pad 12  -
+   pad 13  -
+   pad 14  -
+   pad 15  -
+   pad 16  -
+   pad 17  -
+   pad 18  -
+   pad 19  -
+   pad 20  -
+   pad 21  -
+   pad 22  -
+   pad 23  -
+   pad 24  -
+   pad 25  DB7
+   pad 26  DB6
+   pad 27  DB5
+   pad 28  DB4
+   pad 29  DB3
+   pad 30  DB2
+   pad 31  DB1
+   pad 32  DB0
+   pad 33  -
+   pad 34  -
+   pad 35  V33
+   pad 36  LCD_WR
+   pad 37  LCD_RS
+   pad 38  LCD_CS
+   pad 39  LCD_TE
+   pad 40  V33
+   pad 41  V33
+   pad 42  V33
+   pad 43  GND
+   pad 44  -
+   pad 45  -
+   pad 46  -
+   pad 47  -
+   pad 48  GND
+   pad 49  GND
+   pad 50  GND
+   pad T   GND
+   pad T   GND
+J2  USB_C_Receptacle_HRO_TYPE-C-31-M-12  (B.Cu)
+   pad     -
+   pad     -
+   pad A1  GND
+   pad A4  VBUS
+   pad A5  CC1
+   pad A6  USB_DP
+   pad A7  USB_DM
+   pad A8  -
+   pad A9  VBUS
+   pad A12 GND
+   pad B1  GND
+   pad B4  VBUS
+   pad B5  CC2
+   pad B6  USB_DP
+   pad B7  USB_DM
+   pad B8  -
+   pad B9  VBUS
+   pad B12 GND
+   pad S1  GND
+   pad S1  GND
+   pad S1  GND
+   pad S1  GND
+J3  Pogo_YTC1P-2010-01_SMD_D2.0  (B.Cu)
+   pad 1   GND
+J4  Pogo_YTC1P-2010-01_SMD_D2.0  (B.Cu)
+   pad 1   C_SCLK
+J5  Pogo_YTC1P-2010-01_SMD_D2.0  (B.Cu)
+   pad 1   C_SD0
+J6  Pogo_YTC1P-2010-01_SMD_D2.0  (B.Cu)
+   pad 1   C_SD1
+J7  Pogo_YTC1P-2010-01_SMD_D2.0  (B.Cu)
+   pad 1   V33
+J8  Pogo_YTC1P-2010-01_SMD_D2.0  (B.Cu)
+   pad 1   C_SD2
+J9  Pogo_YTC1P-2010-01_SMD_D2.0  (B.Cu)
+   pad 1   C_SD3
+J10  Pogo_YTC1P-2010-01_SMD_D2.0  (B.Cu)
+   pad 1   C_CS1
+J11  Pogo_YTC1P-2010-01_SMD_D2.0  (B.Cu)
+   pad 1   GND
+J12  SWD_pads_3x  (F.Cu)
+   pad 1   SWCLK
+   pad 2   SWD
+   pad 3   GND
+L1  L_AOTA-B201610S3R3  (F.Cu)
+   pad 1   V11
+   pad 2   VREG_LX
+L2  L_FNR4020  (F.Cu)
+   pad 1   L_A
+   pad 2   L_B
+L3  L_FNR3015  (F.Cu)
+   pad 1   V33
+   pad 2   SW_BL
+LS1  Speaker_wire_pads_2x  (F.Cu)
+   pad 1   SPK_P
+   pad 2   SPK_N
+Q1  SOT-23  (F.Cu)
+   pad 1   VBUS
+   pad 2   VSYS
+   pad 3   BATP
+R1  R_0402_1005Metric  (F.Cu)
+   pad 1   V33
+   pad 2   FLASH_SS
+R2  R_0402_1005Metric  (F.Cu)
+   pad 1   XOUT_R
+   pad 2   XOUT
+R3  R_0402_1005Metric  (F.Cu)
+   pad 1   V33
+   pad 2   VREG_AVDD
+R4  R_0402_1005Metric  (B.Cu)
+   pad 1   N_RUN
+   pad 2   GND
+R6  R_0402_1005Metric  (B.Cu)
+   pad 1   QSPI_SS
+   pad 2   N_BOOT
+R7  R_0402_1005Metric  (F.Cu)
+   pad 1   USB_DM_U
+   pad 2   USB_DM
+R8  R_0402_1005Metric  (F.Cu)
+   pad 1   USB_DP_U
+   pad 2   USB_DP
+R10  R_0402_1005Metric  (F.Cu)
+   pad 1   QSPI_SS
+   pad 2   FLASH_SS
+R11  R_0402_1005Metric  (F.Cu)
+   pad 1   V33
+   pad 2   CS1
+R20  R_0402_1005Metric  (F.Cu)
+   pad 1   SCLK
+   pad 2   C_SCLK
+R21  R_0402_1005Metric  (F.Cu)
+   pad 1   SD0
+   pad 2   C_SD0
+R22  R_0402_1005Metric  (F.Cu)
+   pad 1   SD1
+   pad 2   C_SD1
+R23  R_0402_1005Metric  (F.Cu)
+   pad 1   SD2
+   pad 2   C_SD2
+R24  R_0402_1005Metric  (F.Cu)
+   pad 1   SD3
+   pad 2   C_SD3
+R25  R_0402_1005Metric  (F.Cu)
+   pad 1   CS1
+   pad 2   C_CS1
+R30  R_0402_1005Metric  (F.Cu)
+   pad 1   VSYS
+   pad 2   VINA
+R31  R_0402_1005Metric  (F.Cu)
+   pad 1   PWR_EN
+   pad 2   GND
+R32  R_0402_1005Metric  (F.Cu)
+   pad 1   EN_D
+   pad 2   PWR_EN
+R33a  R_0402_1005Metric  (F.Cu)
+   pad 1   VBUS
+   pad 2   VBUS_SENSE
+R34  R_0402_1005Metric  (F.Cu)
+   pad 1   VBUS_SENSE
+   pad 2   GND
+R35  R_0402_1005Metric  (F.Cu)
+   pad 1   BATP
+   pad 2   BATT_SENSE
+R36  R_0402_1005Metric  (F.Cu)
+   pad 1   BATT_SENSE
+   pad 2   GND
+R40  R_0402_1005Metric  (F.Cu)
+   pad 1   LEDK
+   pad 2   GND
+R50  R_0402_1005Metric  (B.Cu)
+   pad 1   CC1
+   pad 2   GND
+R51  R_0402_1005Metric  (B.Cu)
+   pad 1   CC2
+   pad 2   GND
+R60  R_0402_1005Metric  (B.Cu)
+   pad 1   AUDIO
+   pad 2   N_AUD
+R61  R_0402_1005Metric  (B.Cu)
+   pad 1   AMP_SD
+   pad 2   GND
+SW1  SW_Tact_XKB_TS-1187A_5.1x5.1  (F.Cu)
+   pad 1   UP
+   pad 2   UP
+   pad 3   GND
+   pad 4   GND
+SW2  SW_Tact_XKB_TS-1187A_5.1x5.1  (F.Cu)
+   pad 1   DOWN
+   pad 2   DOWN
+   pad 3   GND
+   pad 4   GND
+SW3  SW_Tact_XKB_TS-1187A_5.1x5.1  (F.Cu)
+   pad 1   LEFT
+   pad 2   LEFT
+   pad 3   GND
+   pad 4   GND
+SW4  SW_Tact_XKB_TS-1187A_5.1x5.1  (F.Cu)
+   pad 1   RIGHT
+   pad 2   RIGHT
+   pad 3   GND
+   pad 4   GND
+SW5  SW_Tact_XKB_TS-1187A_5.1x5.1  (F.Cu)
+   pad 1   A
+   pad 2   A
+   pad 3   GND
+   pad 4   GND
+SW6  SW_Tact_XKB_TS-1187A_5.1x5.1  (F.Cu)
+   pad 1   B
+   pad 2   B
+   pad 3   GND
+   pad 4   GND
+SW7  SW_Tact_XKB_TS-1187A_5.1x5.1  (F.Cu)
+   pad 1   START
+   pad 2   START
+   pad 3   GND
+   pad 4   GND
+SW8  SW_Tact_XKB_TS-1187A_5.1x5.1  (F.Cu)
+   pad 1   SELECT
+   pad 2   SELECT
+   pad 3   GND
+   pad 4   GND
+SW9  SW_Tact_TS-1088_5.0x3.0  (B.Cu)
+   pad 1   N_BOOT
+   pad 2   GND
+SW10  SW_Tact_TS-1088_5.0x3.0  (B.Cu)
+   pad 1   RUN
+   pad 2   N_RUN
+SW11  SW_SPDT_PCM12  (B.Cu)
+   pad     -
+   pad     -
+   pad     -
+   pad     -
+   pad     -
+   pad     -
+   pad 1   PWR_EN
+   pad 2   VSYS
+   pad 3   -
+TP_BAT  TestPoint_D1.0  (B.Cu)
+   pad 1   BATP
+TP_GND  TestPoint_D1.0  (B.Cu)
+   pad 1   GND
+TP_GP1  TestPoint_D1.0  (B.Cu)
+   pad 1   GP1
+TP_GP25  TestPoint_D1.0  (B.Cu)
+   pad 1   GP25
+TP_GP29  TestPoint_D1.0  (B.Cu)
+   pad 1   GP29
+TP_LED+  TestPoint_D1.0  (B.Cu)
+   pad 1   LEDA
+TP_V33  TestPoint_D1.0  (B.Cu)
+   pad 1   V33
+TP_VBUS  TestPoint_D1.0  (B.Cu)
+   pad 1   VBUS
+TP_VSYS  TestPoint_D1.0  (B.Cu)
+   pad 1   VSYS
+U1  QFN-60-1EP_7x7mm_P0.4mm_EP3.4x3.4mm  (F.Cu)
+   pad 1   V33
+   pad 2   CS1
+   pad 3   GP1
+   pad 4   DB7
+   pad 5   DB6
+   pad 6   V11
+   pad 7   DB5
+   pad 8   DB4
+   pad 9   DB3
+   pad 10  DB2
+   pad 11  V33
+   pad 12  DB1
+   pad 13  DB0
+   pad 14  LCD_WR
+   pad 15  LCD_RS
+   pad 16  LCD_CS
+   pad 17  LCD_RST
+   pad 18  LCD_TE
+   pad 19  BL_PWM
+   pad 20  V33
+   pad 21  XIN
+   pad 22  XOUT
+   pad 23  V11
+   pad 24  SWCLK
+   pad 25  SWD
+   pad 26  RUN
+   pad 27  UP
+   pad 28  DOWN
+   pad 29  LEFT
+   pad 30  V33
+   pad 31  RIGHT
+   pad 32  SELECT
+   pad 33  A
+   pad 34  B
+   pad 35  START
+   pad 36  AMP_SD
+   pad 37  GP25
+   pad 38  V33
+   pad 39  V11
+   pad 40  AUDIO
+   pad 41  BATT_SENSE
+   pad 42  VBUS_SENSE
+   pad 43  GP29
+   pad 44  V33
+   pad 45  V33
+   pad 46  VREG_AVDD
+   pad 47  GND
+   pad 48  VREG_LX
+   pad 49  V33
+   pad 50  V11
+   pad 51  USB_DM_U
+   pad 52  USB_DP_U
+   pad 53  V33
+   pad 54  V33
+   pad 55  SD3
+   pad 56  SCLK
+   pad 57  SD0
+   pad 58  SD2
+   pad 59  SD1
+   pad 60  QSPI_SS
+   pad 61  GND
+U2  SOIC-8_5.275x5.275mm_P1.27mm  (F.Cu)
+   pad 1   FLASH_SS
+   pad 2   SD1
+   pad 3   SD2
+   pad 4   GND
+   pad 5   SD0
+   pad 6   SCLK
+   pad 7   SD3
+   pad 8   V33
+U3  DFN-10-1EP_3x3mm_P0.5mm_EP1.65x2.38mm  (F.Cu)
+   pad     -
+   pad     -
+   pad     -
+   pad     -
+   pad 1   V33
+   pad 2   L_B
+   pad 3   GND
+   pad 4   L_A
+   pad 5   VSYS
+   pad 6   PWR_EN
+   pad 7   VSYS
+   pad 8   VINA
+   pad 9   GND
+   pad 10  V33
+   pad 11  GND
+U4  SOT-23-6  (F.Cu)
+   pad 1   V33
+   pad 2   BL_PWM
+   pad 3   SW_BL
+   pad 4   GND
+   pad 5   BL_COMP
+   pad 6   LEDK
+U5  MSOP-8_3x3mm_P0.65mm  (B.Cu)
+   pad 1   AMP_SD
+   pad 2   -
+   pad 3   AMP_INP
+   pad 4   AMP_INN
+   pad 5   SPK_P
+   pad 6   V33
+   pad 7   GND
+   pad 8   SPK_N
+U6  SOT-23-6  (B.Cu)
+   pad 1   C_SD0
+   pad 2   GND
+   pad 3   C_SD1
+   pad 4   C_SD2
+   pad 5   V33
+   pad 6   C_SD3
+U7  SOT-23-6  (B.Cu)
+   pad 1   C_SCLK
+   pad 2   GND
+   pad 3   C_CS1
+   pad 4   -
+   pad 5   V33
+   pad 6   -
+U8  SOT-23-6  (B.Cu)
+   pad 1   USB_DP
+   pad 2   GND
+   pad 3   USB_DM
+   pad 4   USB_DM
+   pad 5   VBUS
+   pad 6   USB_DP
+Y1  Crystal_SMD_3225-4Pin_3.2x2.5mm  (F.Cu)
+   pad 1   XIN
+   pad 2   GND
+   pad 3   XOUT_R
+   pad 4   GND

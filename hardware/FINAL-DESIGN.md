@@ -1,6 +1,6 @@
 # VLY-1 final handheld: design record
 
-Status: **design frozen 8 Dec 2026, files generated, main-board routing and fabrication export in the last stage.** This is the one
+Status: **design frozen 8 Dec 2026; main board routed (0 unconnected nets, no real design-rule errors) and the factory files exported; nothing has been ordered or powered yet.** This is the one
 document that says what the final VLY-1 is, why each choice was made, and which numbers are verified and which are still guesses.
 Everything under `hardware/pcb/main/`, `hardware/pcb/cartridge/` and `hardware/enclosure/vly1-final.scad` is generated from the
 numbers in the scripts next to it; this file is the explanation. Where something is not verified it says so, and "Before you order"
@@ -180,7 +180,37 @@ slides into a rear channel. A ramp on the nose lets it ride over the nine pogos 
 edge and a key rib in the channel stop it going in upside down; two bumps in the channel click into dimples in the cartridge shell
 for the detent. Pads are ENIG; hard gold would be better for many insertions.
 
-## 7. Risks, in order of how much they could hurt
+## 7. Main board: routing and checks
+
+The main board is generated, routed and exported by `pcb/main/build.py` (about 10 minutes: the generator places 100 parts and 18 holes and marks,
+Freerouting routes the signals, KiCad fills the planes and writes the reports). Last full build, in `pcb/main/out/`:
+
+| Check | Result |
+|---|---|
+| Board | 144 x 70 mm, 4 layers (F.Cu, GND plane, 3.3 V plane, B.Cu), 1.6 mm, rounded corners |
+| Unconnected pads (KiCad DRC) | **0** |
+| Design-rule errors | **0** real ones. The report lists 118 `lib_footprint_issues` (the footprints are generated, not in a library) and 35 `silk_over_copper` (silk clipped at pads): both are cosmetic |
+| Planes | GND and 3.3 V are each one solid piece (1 outline, 0 islands), tied in by 94 vias (GND) and 44 vias (3.3 V); 180 vias in all, all 0.5 / 0.25 mm. 126 of them are the fan-out vias described below |
+| Rules used | signal tracks 0.127 mm, 0.2 mm for the 1.1 V core and its inductor node, 0.3 mm for power (battery, VSYS, VBUS, backlight, speaker), clearance 0.1 mm, vias 0.5 / 0.25 mm. The factory's 4-layer minimum is 0.09 / 0.09, so there is a margin on every number |
+| Factory files | `vly1-main-gerbers.zip` (+ unzipped `gerbers/`), `vly1-main-bom.csv` (36 lines), `vly1-main-cpl.csv`, netlist, front and rear previews |
+
+Two things made the difference between "nearly routed" and "routed", and both are kept in the scripts so a change stays routable:
+
+1. **Plane fan-out is escape-aware.** Every ground and 3.3 V pad gets a short stub and a via to its plane, so the router only has to
+   route signals. The first version dropped those vias wherever they fitted and walled in 14 signal pins of the RP2350. Now each
+   fine-pitch signal pad keeps a straight 1.2 mm lane free in front of it, the ground vias of a QFN go in the ring between the pads and
+   the exposed pad, and a pin next to an already-grounded pad is bridged instead of getting its own via.
+2. **`reach.py` is the gate for placement changes.** Run on the *unrouted* board it flood-fills the free copper around every signal
+   pad and flags any that has less than 12 mm2 to escape into. After any move of a part, run it before spending ten minutes on a
+   route. (On a routed board it reports pads "walled in" because routed tracks block the fill: that is expected, not a defect.)
+
+The routed board was looked at in the front and rear previews (`pcb/main/out/layout-front.png`, `layout-rear.png`): the display bus
+runs from the RP2350 straight up to the flat-cable connector, the eight button lines run out to the switches, and the test pads
+(GP1, GP25, GP29, LED+, BAT, VBUS, VSYS, GND, V33) are on the rear with labels. What the software cannot check is the factory's own
+DFM review, which the order page runs when you upload the files, and electrical behaviour: nothing on this board has been powered.
+Rebuild after any change with `cd pcb/main && python3 build.py out` (`pcb/main/DESIGN.md` has the knobs and the fallback routers).
+
+## 8. Risks, in order of how much they could hurt
 
 1. **The flat cable's contact side.** The connector is bottom contact: the gold fingers on the panel's tail must face the board once the
    tail is folded behind the glass. Your Adafruit board shows this: lift the connector latch, look at which side of the tail has the
@@ -204,7 +234,7 @@ for the detent. Pads are ENIG; hard gold would be better for many insertions.
    there, and if one is turned, add its footprint name and the correction in degrees to `jlc_rotations.json` next to `build.py`
    (both build scripts read it) and re-run.
 
-## 8. Before you order
+## 9. Before you order
 
 1. Check the flat cable's contact side (risk 1). That is a 30-second look at the Adafruit board you have.
 2. Main board: 4 layers, 1.6 mm, ENIG (the 0.4 mm QFN and the gold look want it), assembly on both sides. Upload the gerbers, BOM and
@@ -214,12 +244,12 @@ for the detent. Pads are ENIG; hard gold would be better for many insertions.
 4. The battery holder and the speaker are not on the factory BOM (you place them): that is the four joints.
 5. The carrier boards you already ordered are the stage 1B route and carry on independently.
 
-## 9. What is in the repository
+## 10. What is in the repository
 
 | File | What |
 |---|---|
 | `FINAL-DESIGN.md` | this record |
-| `pcb/main/` | the main board: `make_main.py` (generator) and `build.py` (routing and export), `BRINGUP.md`, and `out/` (routed board, gerbers, BOM, CPL, previews, design rule report) |
+| `pcb/main/` | the main board: `make_main.py` (generator) and `build.py` (routing and export), `reach.py` (escape check for placement changes), `ripup.py` / `preroute.py` (fallback routers, not used by the build), `DESIGN.md` (how routing is set up), `BRINGUP.md`, and `out/` (routed board, gerbers, BOM, CPL, previews, design rule report) |
 | `pcb/cartridge/` | the cartridge board: generator, build script and `out/` |
 | `enclosure/vly1-final.scad` | the final shell: front, rear, door, caps, slider, cartridge shell. `make -C hardware/enclosure final final-previews` builds the STLs and previews |
 | `rp2040/` | firmware: `main.c`, `config.h` (`VLY_BOARD_FINAL`), `cart_flash.h` (the cartridge driver) |
