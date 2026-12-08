@@ -6,3 +6,6 @@ __pycache__/
 games/*/build/gbc/
 games/*/build/gbc-profile/
 games/*/build/port/
+hardware/pcb/*/logs/
+hardware/pcb/*/out/work/
+hardware/pcb/*/out-build.log

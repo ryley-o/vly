@@ -2,6 +2,7 @@
 """Build the VLY-1 main board: generate, route, pour, check, and write the fab files.
 
     python3 build.py [outdir] [--reuse]      (default outdir: ./out; --reuse keeps an existing routing session)
+    FR_RESUME=routed.kicad_pcb python3 build.py ...     (continue from a partly routed board instead of from nothing)
 
 Needs KiCad 7 (pcbnew, kicad-cli), Java and a Freerouting 1.9 jar in $FREEROUTING_JAR (default /tmp/fr/fr.jar),
 plus xvfb-run because Freerouting opens a window.  The board comes from make_main.py, the autorouter does
@@ -45,7 +46,10 @@ import pcbnew  # noqa: E402
 
 b = pcbnew.LoadBoard(unrouted)
 dsn = os.path.join(W, "board.dsn")
-assert pcbnew.ExportSpecctraDSN(b, dsn), "DSN export failed"
+# FR_RESUME=<routed .kicad_pcb>: hand the router a board that is already partly routed, so it keeps that copper and only has to
+# finish the rest (the result is still imported onto the freshly generated board below, so nothing is duplicated)
+RESUME = os.environ.get("FR_RESUME")
+assert pcbnew.ExportSpecctraDSN(pcbnew.LoadBoard(RESUME) if RESUME else b, dsn), "DSN export failed"
 
 # 2. add the Power net class, remove it from the default class
 s = open(dsn).read()
