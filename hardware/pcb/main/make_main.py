@@ -178,10 +178,11 @@ Cp("100n", MC[0] + 13.7, MC[1] - 8.0, "V11", "GND", rot=0, ref="C11")
 Cp("4.7u", MC[0] + 10.6, MC[1] - 6.6, "V33", "GND", rot=0, ref="C6")
 
 # ---- 3.3 V decoupling under the chip on the rear face (planes carry the current)
-for i, (dx, dy) in enumerate([(-3.2, -3.2), (-1.2, -3.2), (0.8, -3.2), (3.9, -3.2), (-3.2, 3.2), (-1.2, 3.2),
-                              (0.8, 3.2)]):
+CAP_DY = float(os.environ.get("CAP_DY", "4.0"))
+for i, (dx, dy) in enumerate([(-3.2, -CAP_DY), (-1.2, -CAP_DY), (0.8, -CAP_DY), (3.9, -CAP_DY), (-3.2, CAP_DY),
+                              (-1.2, CAP_DY), (0.8, CAP_DY)]):
     Cp("100n", MC[0] + dx, MC[1] + dy, "V33", "GND", rot=90, side="B", ref="C%d" % (12 + i))
-Cp("10u", MC[0] + 3.4, MC[1] + 3.2, "V33", "GND", rot=90, side="B", size="0603", ref="C5")
+Cp("10u", MC[0] + 3.4, MC[1] + CAP_DY, "V33", "GND", rot=90, side="B", size="0603", ref="C5")
 
 # ---- USB series resistors and the boot / run buttons
 R("27", MC[0] + 5.6, MC[1] - 0.4, "USB_DM_U", "USB_DM", rot=0, ref="R7")
@@ -272,7 +273,8 @@ J2 = place("J2", load("Connector_USB", "USB_C_Receptacle_HRO_TYPE-C-31-M-12"), 0
            nets={"A1": "GND", "B12": "GND", "A12": "GND", "B1": "GND", "S1": "GND", "A4": "VBUS", "B9": "VBUS",
                  "A9": "VBUS", "B4": "VBUS", "A5": "CC1", "B5": "CC2", "A6": "USB_DP", "B6": "USB_DP",
                  "A7": "USB_DM", "B7": "USB_DM"})
-U8 = place("U8", load("Package_TO_SOT_SMD", "SOT-23-6"), 0.0, -BY + 13.0, rot=0, side="B", value="USBLC6-2SC6",
+U8_X, U8_Y = float(os.environ.get("U8_X", "0.0")), float(os.environ.get("U8_Y", "12.0"))   # layout knobs (escape check, reach.py)
+U8 = place("U8", load("Package_TO_SOT_SMD", "SOT-23-6"), U8_X, -BY + U8_Y, rot=0, side="B", value="USBLC6-2SC6",
            lcsc="C7519", show_ref=False,
            nets={"1": "USB_DP", "6": "USB_DP", "3": "USB_DM", "4": "USB_DM", "2": "GND", "5": "VBUS"})
 R("5.1k", -5.2, -BY + 13.0, "CC1", "GND", rot=90, side="B", ref="R50")
@@ -442,20 +444,21 @@ def fanout_planes(nets=("GND", "V33")):
     rect_of = {r[4]: r for r in ob}
     connected = set()                         # keys of pads that already have a connection to their plane
 
-    # Escape lanes: a fine-pitch pad that carries a wide power net (0.3 mm track) needs a straight lane out of the pad.
-    # Plane vias of the neighbouring pads must not wall it in (0.5 mm pitch: a 0.5 mm via next to a 0.3 mm track and two
-    # 0.1 mm clearances leaves no margin at all).
+    # Escape lanes: every fine-pitch IC / connector pad that carries a signal needs a straight lane out of the pad on its own
+    # layer. Plane vias and stubs of the neighbouring pads must not wall it in: before this, six of the RP2350's pads sat in
+    # pockets of a few square millimetres that no router can get a track out of (reach.py checks it). Wide power pads get a
+    # wider lane (0.5 mm pitch: a 0.5 mm via beside a 0.3 mm track and two 0.1 mm clearances leaves no margin).
     WIDE = {"VSYS": 0.3, "BATP": 0.3, "VBUS": 0.3, "L_A": 0.3, "L_B": 0.3, "SW_BL": 0.3, "LEDA": 0.3, "SPK_P": 0.3,
             "SPK_N": 0.3, "V11": 0.2, "VREG_LX": 0.2}
     LANE_LEN = 1.2
-    lanes = []                                # (x0, y0, x1, y1, half width, pad key, net)
+    lanes = []                                # (x0, y0, x1, y1, half width, pad key, net, layer)
     for f in board.GetFootprints():
         if f.GetReference()[0] not in "UJ":
             continue
         fc = f.GetPosition()
         for p in f.Pads():
             nm = p.GetNetname()
-            if nm not in WIDE:
+            if nm in nets or nm == "" or p.GetAttribute() != pcbnew.PAD_ATTRIB_SMD:
                 continue
             bb = p.GetBoundingBox()
             w, h = ToMM(bb.GetWidth()), ToMM(bb.GetHeight())
@@ -466,7 +469,8 @@ def fanout_planes(nets=("GND", "V33")):
                 d, L = (1 if cx >= ToMM(fc.x) else -1, 0), w / 2 + LANE_LEN
             else:
                 d, L = (0, 1 if cy >= ToMM(fc.y) else -1), h / 2 + LANE_LEN
-            lanes.append((cx, cy, cx + d[0] * L, cy + d[1] * L, WIDE[nm] / 2, key(f, p), nm))
+            lanes.append((cx, cy, cx + d[0] * L, cy + d[1] * L, WIDE.get(nm, 0.15) / 2, key(f, p), nm,
+                          pcbnew.F_Cu if p.IsOnLayer(pcbnew.F_Cu) else pcbnew.B_Cu))
     use_lanes = [True]
 
     def rdist(x, y, r):
@@ -496,7 +500,7 @@ def fanout_planes(nets=("GND", "V33")):
             if snm != nm and pt_seg(x, y, a0, b0, a1, b1) < (0.42 if small else 0.45):
                 return False
         if use_lanes[0]:
-            for (a0, b0, a1, b1, half, lk, lnm) in lanes:
+            for (a0, b0, a1, b1, half, lk, lnm, lly) in lanes:
                 if lk != own and lnm != nm and pt_seg(x, y, a0, b0, a1, b1) < half + (0.225 if small else 0.25) + 0.13:
                     return False
         return True
@@ -520,8 +524,8 @@ def fanout_planes(nets=("GND", "V33")):
 
     def stub_ok(x0, y0, x1, y1, own, own_r, nm, layer, end_via=True):
         if use_lanes[0]:
-            for (a0, b0, a1, b1, half, lk, lnm) in lanes:
-                if lk != own and lnm != nm and seg_dist((x0, y0), (x1, y1), (a0, b0), (a1, b1)) < half + 0.075 + 0.13:
+            for (a0, b0, a1, b1, half, lk, lnm, lly) in lanes:
+                if lk != own and lnm != nm and lly == layer and seg_dist((x0, y0), (x1, y1), (a0, b0), (a1, b1)) < half + 0.075 + 0.13:
                     return False
         for (a0, b0, a1, b1, snm, sl) in stubs:
             if sl == layer and snm != nm and seg_dist((x0, y0), (x1, y1), (a0, b0), (a1, b1)) < 0.30:
@@ -567,6 +571,24 @@ def fanout_planes(nets=("GND", "V33")):
 
     placed = joined = failed = small_n = 0
     dirs = [(math.cos(a * math.pi / 8), math.sin(a * math.pi / 8)) for a in range(16)]
+
+    def candidates(f, cx, cy, es):
+        """(distance, direction) in the order to try them. For a pad of a big IC the directions that point at the middle of the
+        package come first, at every distance: the via goes into the ring between the pads and the exposed pad, and the
+        outside of the package stays free for the signals that have to leave it."""
+        fc = f.GetPosition()
+        if f.GetReference()[0] == "U" and len(f.Pads()) >= 16:
+            vx, vy = ToMM(fc.x) - cx, ToMM(fc.y) - cy
+            n = math.hypot(vx, vy) or 1.0
+            vx, vy = vx / n, vy / n
+            inward = sorted((d for d in dirs if d[0] * vx + d[1] * vy >= 0.5), key=lambda d: -(d[0] * vx + d[1] * vy))
+            groups = [inward, [d for d in dirs if d not in inward]]
+        else:
+            groups = [dirs]
+        for g in groups:
+            for e in es:
+                for d in g:
+                    yield e, d
     pads = []
     for f in sorted(board.GetFootprints(), key=lambda f: f.GetReference()):
         for p in f.Pads():
@@ -608,36 +630,30 @@ def fanout_planes(nets=("GND", "V33")):
                     connected.add(key(f, p))
                     joined += 1
                     continue
-        for lanes_on in (True, False):         # keep the escape lanes of wide power pads free if there is any way to
+        for lanes_on in (True, False):         # keep the escape lanes free if there is any way to
             use_lanes[0] = lanes_on
-            for e in (0.46, 0.60, 0.78, 1.0, 1.3, 1.7, 2.2, 2.8, 3.5):
-                for (dx, dy) in dirs:
-                    ext = hw * abs(dx) + hh * abs(dy)
-                    vx, vy = cx + dx * (ext + e), cy + dy * (ext + e)
-                    if via_ok(vx, vy, key(f, p), nm) and stub_ok(cx, cy, vx, vy, key(f, p), r, nm, layer):
-                        add_stub(cx, cy, vx, vy, nm, layer)
-                        add_via(vx, vy, nm)
-                        conn.append((cx, cy, nm, layer))
-                        placed += 1
-                        done = True
-                        break
-                if done:
+            for e, (dx, dy) in candidates(f, cx, cy, (0.46, 0.60, 0.78, 1.0, 1.3, 1.7, 2.2, 2.8, 3.5)):
+                ext = hw * abs(dx) + hh * abs(dy)
+                vx, vy = cx + dx * (ext + e), cy + dy * (ext + e)
+                if via_ok(vx, vy, key(f, p), nm) and stub_ok(cx, cy, vx, vy, key(f, p), r, nm, layer):
+                    add_stub(cx, cy, vx, vy, nm, layer)
+                    add_via(vx, vy, nm)
+                    conn.append((cx, cy, nm, layer))
+                    placed += 1
+                    done = True
                     break
             if not done:
                 # tight spot: the smallest via the rules allow (0.45 / 0.2), closer to the pad
-                for e in (0.40, 0.50, 0.62, 0.78, 1.0, 1.3, 1.7, 2.2, 2.8, 3.5):
-                    for (dx, dy) in dirs:
-                        ext = hw * abs(dx) + hh * abs(dy)
-                        vx, vy = cx + dx * (ext + e), cy + dy * (ext + e)
-                        if via_ok(vx, vy, key(f, p), nm, True) and stub_ok(cx, cy, vx, vy, key(f, p), r, nm, layer):
-                            add_stub(cx, cy, vx, vy, nm, layer)
-                            add_via(vx, vy, nm, True)
-                            conn.append((cx, cy, nm, layer))
-                            placed += 1
-                            small_n += 1
-                            done = True
-                            break
-                    if done:
+                for e, (dx, dy) in candidates(f, cx, cy, (0.40, 0.50, 0.62, 0.78, 1.0, 1.3, 1.7, 2.2, 2.8, 3.5)):
+                    ext = hw * abs(dx) + hh * abs(dy)
+                    vx, vy = cx + dx * (ext + e), cy + dy * (ext + e)
+                    if via_ok(vx, vy, key(f, p), nm, True) and stub_ok(cx, cy, vx, vy, key(f, p), r, nm, layer):
+                        add_stub(cx, cy, vx, vy, nm, layer)
+                        add_via(vx, vy, nm, True)
+                        conn.append((cx, cy, nm, layer))
+                        placed += 1
+                        small_n += 1
+                        done = True
                         break
             if done:
                 break
